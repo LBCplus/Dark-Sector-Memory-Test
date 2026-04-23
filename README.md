@@ -22,7 +22,10 @@ Multiple theoretical frameworks predict "memory" effects in the dark sector:
 | **Superfluid Dark Matter** | Phase transitions at critical velocity | Turbulent wakes (Sivakumar+ 2025) |
 | **Non-Markovian EFT** | Memory kernels from heavy fields | Smooth power-law response (Chaudhuri+ 2025) |
 | **Nonlocal Gravity** | Retarded stress-energy coupling | Logarithmic response (Maggiore+ 2014) |
+| **GEFE** | Scalar field sourced by DM shear | Power-law × memory function (see [`docs/gefe_predictions.md`](docs/gefe_predictions.md)) |
 | **ΛCDM** | No history dependence | No correlation (null hypothesis) |
+
+> DSMT tests a *family* of memory-type theories and makes no commitment to any single one. The GEFE companion note at [`docs/gefe_predictions.md`](docs/gefe_predictions.md) specifies GEFE's predictions so that it can participate in the AIC/BIC comparison on the same footing as the three published frameworks above. The DSMT observational program is independent of GEFE's success or failure.
 
 **The key question:** Do lensing convergence residuals correlate with merger infall velocity?
 
