@@ -1,138 +1,48 @@
-# Dark Sector Memory Test: Statistical Analysis Plan
+# DSMT statistical analysis plan
 
-*Version 1.1 — GEFE added as fourth candidate model.*
-*Diffs from v1.0 are summarized in the changelog at the end.*
+## Amendment dated 25 December 2026
 
-## 1. Hypotheses
+**Status.** This amendment follows inspection of the three pilot clusters. The pilot, the geometry split, the matched-grid comparisons and the centering checks are exploratory. We have used no Abell 2146 outcome in this analysis. A future confirmatory test requires a separate, dated protocol frozen before examining new outcomes.
 
-**H₀ (Null):** Population correlation ρ(Mᵢ, v_infall) = 0 for all morphological metrics Mᵢ.
+The [original plan](https://github.com/LBCplus/Dark-Sector-Memory-Test/blob/84732bbeedd3e7faaa674030499d6b850e2c8e46/docs/statistical_analysis_plan.md) and [April v1.1 plan](https://github.com/LBCplus/Dark-Sector-Memory-Test/blob/9bdf1ea9251781a3826d07b4807d1109453f0526/docs/statistical_analysis_plan.md) preserve the historical hypotheses, six metric tests, thresholds and model-selection proposals. This amendment supersedes their use for inference. It leaves those records available for audit.
 
-**H₁ (Alternative):** ρ(Mᵢ, v_infall) ≠ 0 for at least one metric, exceeding ΛCDM expectations.
+## 1. What the pilot can answer
 
-## 2. Primary Analysis
+The unit is one cluster merger system. The three systems provide three units. Two reconstruction teams, alternative versions, nested windows and center offsets are repeated analyses. We report all such comparisons, including rank reversals. We make no selection based on which choice best matches a velocity ranking.
 
-### 2.1 Correlation Testing
-- Compute Spearman rank correlations for all metric-kinematic pairs
-- Primary focus: correlations with v_infall (6 tests)
-- Report with 95% confidence intervals via Fisher z-transformation
+The primary result of this methods study is the full-frame first-moment cancellation and its finite-grid check. Rotational asymmetry and RMS describe sensitivity to reconstruction and measurement choices. See the [protocol](methodology.md). No hypothesis about a physical wake is tested with these data.
 
-### 2.2 Multiple Comparison Correction
-Benjamini-Hochberg FDR at q = 0.05:
-1. Rank p-values from smallest to largest
-2. Threshold: αᵢ = (i/6) × 0.05
-3. Reject all H₀ with p ≤ threshold
+## 2. Small-sample arithmetic
 
-### 2.3 Bootstrap Significance
-1. Generate 10,000 ΛCDM mock catalogs
-2. Compute correlations for each mock
-3. p-value = fraction with |r| ≥ |r_observed|
+For the historical velocity labels only, compute Spearman correlation from average ranks. Enumerate every permutation of one label vector and count absolute correlations at least as large as observed, including the observed arrangement. This calculation assumes exchangeability for its mathematical reference distribution. Velocity proxies, projection effects and selection preclude interpreting it as a physical null.
 
-## 3. Power Analysis
+With distinct ranks, the smallest attainable two-sided probability is $2/n!$, from a perfect ordering and its reverse.
 
-| N  | Power (r=0.9) | Power (r=0.7) | Power (r=0.5) |
-|----|---------------|---------------|---------------|
-| 5  | 68%           | 23%           | 12%           |
-| 15 | 98%           | 85%           | 48%           |
-| 30 | >99%          | 99%           | 81%           |
+| Independent systems | Smallest two-sided p |
+| ---: | ---: |
+| 2 | 1 |
+| 3 | 0.33333 |
+| 4 | 0.08333 |
+| 5 | 0.01667 |
+| 6 | 0.00278 |
 
-## 4. Decision Rules
+An absolute correlation of 0.5 at $n=3$ gives $p=1$. The earlier 1/6 corresponds to one extreme ordering. A perfect two-system rank correlation is inevitable for distinct values. Selecting a pair after seeing its behavior adds a selection effect.
 
-| Outcome     | Criterion              | Action                |
-|-------------|------------------------|-----------------------|
-| Null        | All q > 0.05; \|r\| < 0.5 | Report upper limits   |
-| Suggestive  | 0.01 < q < 0.05        | Propose expanded study |
-| Detection   | q < 0.01; \|r\| > 0.7   | Model discrimination   |
+The software enumerates permutations through eight observations. For larger samples its generic correlation helper uses seeded Monte Carlo permutations with $(b+1)/(B+1)$, where $b$ counts extreme draws out of $B$. The pilot uses only enumeration. A permutation changes labels. A paired bootstrap resamples systems. A cosmological mock simulates physics and an observation process. They answer different questions.
 
-## 5. Model Discrimination (if signal)
+At $n=3$ the probability of drawing three copies of a single observation in a paired bootstrap is $1/9$. Such draws have undefined correlation. We suppress bootstrap intervals through eight observations as a conservative reporting choice. The Fisher approximation at $n=5$ and population Pearson correlation 0.9 gives about 55% power for a two-sided 5% test. It is unsuitable for planning this discrete pilot rank test. No calibrated power or parameter limits follow from the pilot.
 
-Fit functional forms for the metric-velocity relationship:
+## 3. Requirements before a new outcome
 
-### 5.1 Candidate models
+1. **Specify the target.** Define the subcluster pair, merger stage, speed definition, epoch and angle convention. Estimate the joint uncertainty of motion and orientation from external information. Establish selection, exclusions and the handling of ambiguous axes before inspecting residuals.
+2. **Choose a single directional measurement.** Establish the origin and direction independently of the filtered map. Define the aperture in physical units, smoothing, effective resolution, mask, source normalization and response to center error. A candidate is an equal-area contrast ahead of and behind the subcluster. Its sign, weights and spatial support still require validation. Asymmetry remains secondary.
+3. **Calibrate on ordinary mergers.** Generate projected maps with known trajectories, orientation, baryonic physics and substructure. Apply matched selection, observational noise, lens reconstruction and the same filter. Include randomized directions, zero-signal controls and injections of known amplitude. Quantify bias, false positives, recovery and sensitivity to the boundary, resolution, center and team. Fix numerical acceptance thresholds using training simulations before applying them to independent validation simulations.
+4. **Set the sample and analysis.** Estimate power by simulation with system-level resampling and the full selection procedure. Freeze a sample size, one primary comparison, a missing-data policy, a stopping rule, a threshold and a multiplicity plan. For a secondary family using Benjamini–Hochberg under appropriate dependence assumptions, find the largest $k$ with $p_{(k)}\le kq/m$ and reject through $k$. If none qualifies, reject none. Shared inputs require checking the dependence assumptions.
+5. **Reserve new systems.** Keep Abell 2146 out of development. Before treating it as an independent test, verify the required maps, prior exposure, comparable kinematics and data quality. The [29 radio-relic mergers](https://arxiv.org/abs/2407.02557) are a possible sampling frame. [FLAMINGO](https://arxiv.org/abs/2604.24324) is a possible simulation source. Neither has been analyzed here.
+6. **Freeze the comparison.** Archive the exact code revision, file digests, parameter choices, simulation seeds, prediction and rejection rule before evaluating a holdout. Split training and evaluation by physical system, keeping every projection and reconstruction of a system together.
 
-| Theory                    | Functional form                                                              | Params | Source                      |
-|---------------------------|------------------------------------------------------------------------------|--------|-----------------------------|
-| Superfluid DM             | $M = a + b\,\mathrm{sigmoid}\big((v-v_\text{crit})/\sigma_v\big)$            | 3      | Sivakumar+ 2025             |
-| Non-Markovian EFT         | $M = a\,v^{\beta}$                                                           | 2      | Chaudhuri+ 2025             |
-| Nonlocal Gravity          | $M = a\,\ln(1 + v/v_0)$                                                      | 2      | Maggiore & Mancarella 2014  |
-| **GEFE** *(new, v1.1)*    | $M = A\,v^{2}\,\mathcal{M}(m_\chi t_\text{merge})\,f_\text{geom}(\theta_\text{LOS})$ | **2** | see `gefe_predictions.md`   |
+## 4. Interpretation
 
-where $\mathcal{M}(x) = x^2/(1+x^2)$ is the GEFE memory function,
-$t_\text{merge}$ is a known per-cluster covariate (not a fitted parameter),
-and $f_\text{geom}(\theta) = \sin^2\theta_\text{LOS}$.
+Compare a standard merger model against a specified extension using the same selection, measured quantity, observational uncertainties and held-out systems. Require a quantitative prediction from each candidate, including a direction or spatial pattern, a scale, uncertainty and a result that would count against it. A flexible power law can interpolate two positive observations at distinct positive speeds. An information criterion cannot rescue that comparison. AIC and BIC impose different penalties and require a meaningful common likelihood.
 
-### 5.2 Free-parameter count
-
-| Model              | k | Fitted parameters                           |
-|--------------------|---|---------------------------------------------|
-| Superfluid DM      | 3 | $a, b, v_\text{crit}$ ($\sigma_v$ fixed)    |
-| Non-Markovian EFT  | 2 | $a, \beta$                                  |
-| Nonlocal Gravity   | 2 | $a, v_0$                                    |
-| GEFE               | 2 | $A, m_\chi$                                 |
-
-### 5.3 Comparison via AIC and BIC
-
-For each candidate model $i$ with $k_i$ parameters fitted to $N$ data points:
-
-$$\mathrm{AIC}_i = 2k_i - 2\ln\hat{L}_i, \qquad
-\mathrm{BIC}_i = k_i\ln N - 2\ln\hat{L}_i$$
-
-Select the model with lowest AIC (equivalent to lowest BIC up to the
-$k(\ln N - 2)$ penalty difference). Report Δ-values relative to the best model
-and interpret following Burnham & Anderson (2002):
-
-| ΔAIC  | Interpretation                       |
-|-------|--------------------------------------|
-| 0–2   | Substantial empirical support        |
-| 4–7   | Considerably less support            |
-| > 10  | Essentially no support               |
-
-### 5.4 Minimum-N requirement
-
-With $N = 2$ (A2744 + A2146) and four candidate models with 2–3 free
-parameters each, AIC/BIC is **not meaningful** — we have fewer data points
-than parameters in most models. Model discrimination requires $N \geq 4$ at
-minimum (and realistically $N \geq 6$). The current pilot sample will support
-a *preliminary* ranking once MACSJ0416 and Abell 370 kinematics are fully
-characterized, but is not the final comparison.
-
-Until $N$ is sufficient, the analysis reports:
-- Best-fit parameters for each candidate with 1σ confidence regions.
-- Whether each candidate's prediction band contains the observed data.
-- Parameter-space exclusion regions from the data.
-
-### 5.5 GEFE-specific predictions to test
-
-Separately from the AIC/BIC comparison, GEFE makes three distinctive
-predictions (derived in `gefe_predictions.md` §6) that are not shared by the
-other three candidates and can be tested even with small $N$:
-
-1. **Ratio distinctiveness.** For two POS clusters at $v_1 < v_2$, GEFE
-   predicts $D_2/D_1 \in [\,0.4,\,(v_2/v_1)^2\,]$ depending on $m_\chi$.
-   Superfluid DM with $v_\text{crit} < v_1$ predicts $\to 1$ (both
-   saturated). Nonlocal gravity predicts $\sim\ln(v_2/v_1)$. If the
-   observed ratio exceeds all these, GEFE is uniquely favored.
-
-2. **Mass-scale localization.** If a signal is detected, fitting $m_\chi$
-   against the data localizes it within the surviving window
-   $[10^{-33}, 10^{-28}]$ eV. A localized $m_\chi$ is a testable
-   GEFE-specific parameter.
-
-3. **Geometry scaling.** GEFE predicts
-   $D \propto \sin^2\theta_\text{LOS}$ — the same $\sin^2$ dependence as a
-   general wake-projection argument, and therefore consistent with the A370
-   deviation observed in the pilot sample. This is a shared prediction with
-   other wake-based theories, not uniquely GEFE, but it is a **required**
-   feature for GEFE to remain consistent with current data.
-
----
-
-## Changelog
-
-**v1.1** (this version): Added GEFE as a fourth candidate functional form in
-§5.1; added parameter-count table in §5.2; added explicit AIC/BIC prescription
-in §5.3; added minimum-$N$ caveat in §5.4 that makes the $N=2$ limitation
-visible; added GEFE-specific small-$N$ tests in §5.5. All additions are
-**pre-registered** prior to Abell 2146 data release. Underlying derivation
-and prediction tables are in `docs/gefe_predictions.md`.
-
-**v1.0**: Initial plan with three candidate models.
+If ordinary controls fail, center choices dominate, or known injections cannot be recovered, report the measurement limitation and redesign before using a holdout. If controls pass, assess incremental prediction on new systems. Only a further comparison with distinct, independently specified physical predictions could favor a mechanism. No such simulation suite, fitted theory comparison or prospective registration is reported in this amendment.

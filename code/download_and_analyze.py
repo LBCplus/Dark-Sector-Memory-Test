@@ -1,505 +1,235 @@
 #!/usr/bin/env python3
-"""
-Dark Sector Memory Test - Data Ingestion Pipeline
-==================================================
+"""Verify public Frontier Fields kappa maps and reproduce the DSMT methods study."""
 
-This script downloads and processes real convergence maps from MAST
-and prepares them for wake signature analysis.
-
-Usage:
-    python download_and_analyze.py --download          # Download FITS files
-    python download_and_analyze.py --analyze           # Run analysis
-    python download_and_analyze.py --download --analyze  # Both
-
-Requirements:
-    pip install astropy numpy scipy matplotlib requests
-"""
-
-import os
-import sys
 import argparse
-import requests
+import csv
+import hashlib
+import math
+import urllib.request
 from pathlib import Path
-from dataclasses import dataclass, field
-from typing import Optional, Tuple, Dict, List
+
 import numpy as np
+import yaml
+from astropy.io import fits
+from astropy.wcs import WCS
+from scipy.ndimage import gaussian_filter, map_coordinates
 
-# Check for astropy
-try:
-    from astropy.io import fits
-    from astropy.wcs import WCS
-    ASTROPY_AVAILABLE = True
-except ImportError:
-    ASTROPY_AVAILABLE = False
-    print("Warning: astropy not installed. Install with: pip install astropy")
+from dsmt_analysis import (compute_asymmetry, compute_dipole_moment, edge_weights,
+                           load_fits_convergence, permutation_correlation)
 
-
-# =============================================================================
-# DATA CONFIGURATION
-# =============================================================================
-
-@dataclass
-class ClusterConfig:
-    """Configuration for a single cluster."""
-    name: str
-    z_cluster: float
-    
-    # Published kinematic constraints
-    v_infall: float  # km/s (central value)
-    v_infall_err_plus: float  # km/s
-    v_infall_err_minus: float  # km/s
-    mach: Optional[float] = None
-    mach_err: Optional[float] = None
-    t_collision: Optional[float] = None  # Gyr
-    t_collision_range: Optional[Tuple[float, float]] = None
-    
-    # Data sources
-    kinematic_source: str = ""
-    lensing_source: str = ""
-    
-    # MAST URLs (if available)
-    mast_cats_url: Optional[str] = None
-    mast_grale_url: Optional[str] = None
-    
-    # Merger geometry
-    merger_axis_angle: Optional[float] = None  # degrees, E of N
-    impact_parameter: Optional[str] = None  # qualitative
+ROOT = Path(__file__).resolve().parents[1]
+CONFIG = ROOT / "configs" / "pilot_study.yaml"
+ARCHIVE = "https://archive.stsci.edu/pub/hlsp/frontier"
 
 
-# Define our pilot sample with published constraints
-PILOT_SAMPLE = {
-    "abell2146": ClusterConfig(
-        name="Abell 2146",
-        z_cluster=0.232,
-        v_infall=2700.0,
-        v_infall_err_plus=400.0,
-        v_infall_err_minus=300.0,
-        mach=2.3,
-        mach_err=0.2,
-        t_collision=0.15,
-        t_collision_range=(0.1, 0.2),
-        kinematic_source="Russell et al. 2012, MNRAS 423, 236",
-        lensing_source="Coleman et al. 2017, MNRAS 464, 2469",
-        mast_cats_url=None,  # Not in HFF - need author contact
-        mast_grale_url=None,
-        merger_axis_angle=None,  # Roughly E-W in plane of sky
-        impact_parameter="small (near head-on)",
-    ),
-    
-    "abell2744": ClusterConfig(
-        name="Abell 2744",
-        z_cluster=0.308,
-        v_infall=2000.0,  # Central value of 1800-2200 range
-        v_infall_err_plus=200.0,
-        v_infall_err_minus=200.0,
-        mach=1.2,
-        mach_err=0.1,
-        t_collision=0.55,
-        t_collision_range=(0.5, 0.6),
-        kinematic_source="Chadayammuri et al. 2024, arXiv:2407.03142",
-        lensing_source="MAST Frontier Fields + JWST UNCOVER",
-        mast_cats_url="https://archive.stsci.edu/prepds/frontier/lensmodels/abell2744/CATS/",
-        mast_grale_url="https://archive.stsci.edu/prepds/frontier/lensmodels/abell2744/GRALE/",
-        merger_axis_angle=None,  # N-S major merger
-        impact_parameter="significant",
-    ),
-    
-    "macs0416": ClusterConfig(
-        name="MACSJ0416.1-2403",
-        z_cluster=0.396,
-        v_infall=1600.0,  # Central value of 1200-2000 range
-        v_infall_err_plus=400.0,
-        v_infall_err_minus=400.0,
-        mach=None,  # Not measured
-        mach_err=None,
-        t_collision=None,  # Post-pericenter, not precisely constrained
-        t_collision_range=None,
-        kinematic_source="Jauzac et al. 2015, MNRAS 446, 4132",
-        lensing_source="Grayson et al. 2024, MNRAS 536, 2690",
-        mast_cats_url="https://archive.stsci.edu/prepds/frontier/lensmodels/macs0416/CATS/",
-        mast_grale_url="https://archive.stsci.edu/prepds/frontier/lensmodels/macs0416/GRALE/",
-        merger_axis_angle=None,  # Bimodal, roughly NE-SW
-        impact_parameter="non-zero (off-axis)",
-    ),
-}
-
-# Phase 2 sample
-PHASE2_SAMPLE = {
-    "jkcs041": ClusterConfig(
-        name="JKCS041",
-        z_cluster=1.95,
-        v_infall=None,  # Simulation-derived, not directly measured
-        v_infall_err_plus=None,
-        v_infall_err_minus=None,
-        mach=None,
-        mach_err=None,
-        t_collision=0.3,
-        t_collision_range=(0.2, 0.4),
-        kinematic_source="Finner et al. 2024, MNRAS 534, 3676",
-        lensing_source="Weak lensing + simulation synthetic maps",
-        mast_cats_url=None,
-        mast_grale_url=None,
-    ),
-}
+def manifest(config):
+    rows = []
+    for item in config["maps"]:
+        cluster, team, version = (item[k] for k in ("cluster", "team", "version"))
+        name = f"hlsp_frontier_model_{cluster}_{team}_{version}_kappa.fits"
+        url = f"{ARCHIVE}/{cluster}/models/{team}/{version}/{name}"
+        rows.append(dict(item, filename=name, url=url))
+    if len({row["filename"] for row in rows}) != len(rows):
+        raise ValueError("Duplicate map in manifest")
+    pairs = [(r["cluster"], r["team"]) for r in rows if r["role"] == "primary"]
+    expected = {(c, t) for c in ("macs0416", "abell2744", "abell370")
+                for t in ("cats", "diego")}
+    if set(pairs) != expected or len(pairs) != len(expected):
+        raise ValueError("Expected one primary reconstruction per team and cluster")
+    return rows
 
 
-# =============================================================================
-# DATA DOWNLOAD
-# =============================================================================
-
-def download_file(url: str, output_path: Path, overwrite: bool = False) -> bool:
-    """Download a file from URL to output_path."""
-    if output_path.exists() and not overwrite:
-        print(f"  File exists: {output_path}")
-        return True
-    
-    print(f"  Downloading: {url}")
-    try:
-        response = requests.get(url, stream=True, timeout=60)
-        response.raise_for_status()
-        
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(output_path, 'wb') as f:
-            for chunk in response.iter_content(chunk_size=8192):
-                f.write(chunk)
-        
-        print(f"  Saved to: {output_path}")
-        return True
-    
-    except Exception as e:
-        print(f"  ERROR: {e}")
-        return False
+def verify(body, row):
+    if len(body) != row["bytes"] or hashlib.sha256(body).hexdigest() != row["sha256"]:
+        raise ValueError(f"Size or SHA-256 mismatch for {row['filename']}")
 
 
-def download_frontier_fields_kappa(cluster_key: str, 
-                                    output_dir: Path,
-                                    source_redshift: int = 2,
-                                    models: List[str] = ['CATS', 'GRALE']) -> Dict[str, Path]:
-    """
-    Download convergence maps from MAST Frontier Fields.
-    
-    Parameters
-    ----------
-    cluster_key : str
-        Cluster identifier (e.g., 'macs0416', 'abell2744')
-    output_dir : Path
-        Directory to save files
-    source_redshift : int
-        Source plane redshift (1, 2, 4, or 9)
-    models : list
-        Which lens model teams to download ('CATS', 'GRALE', etc.)
-    
-    Returns
-    -------
-    dict : {model_name: filepath} for successfully downloaded files
-    """
-    config = PILOT_SAMPLE.get(cluster_key)
-    if config is None:
-        print(f"Unknown cluster: {cluster_key}")
-        return {}
-    
-    # Map cluster key to MAST naming convention
-    mast_names = {
-        'macs0416': 'macs0416',
-        'abell2744': 'abell2744',
-        'abell2146': None,  # Not in HFF
-    }
-    
-    mast_name = mast_names.get(cluster_key)
-    if mast_name is None:
-        print(f"  {config.name} is not in Frontier Fields - need alternative source")
-        return {}
-    
-    downloaded = {}
-    base_url = "https://archive.stsci.edu/prepds/frontier/lensmodels"
-    
-    for model in models:
-        filename = f"{mast_name}_{model}_kappa_z{source_redshift}.fits"
-        url = f"{base_url}/{mast_name}/{model}/{filename}"
-        output_path = output_dir / cluster_key / f"{model.lower()}_kappa_z{source_redshift}.fits"
-        
-        if download_file(url, output_path):
-            downloaded[model] = output_path
-    
-    return downloaded
+def obtain(root, row, download):
+    path = root / row["filename"]
+    if path.exists():
+        with path.open("rb") as source:
+            verify(source.read(row["bytes"] + 1), row)
+    elif download:
+        with urllib.request.urlopen(row["url"], timeout=180) as response:
+            body = response.read(row["bytes"] + 1)
+        verify(body, row)
+        root.mkdir(parents=True, exist_ok=True)
+        with path.open("xb") as dest:
+            dest.write(body)
+    else:
+        raise FileNotFoundError(f"{path} missing. Run with --download first.")
+    print("Verified", path.name, flush=True)
+    return path
 
 
-def download_all_pilot_data(output_dir: Path, source_redshift: int = 2) -> Dict[str, Dict]:
-    """Download all available pilot sample data."""
-    print("=" * 60)
-    print("DOWNLOADING PILOT SAMPLE CONVERGENCE MAPS")
-    print("=" * 60)
-    
-    results = {}
-    
-    for cluster_key, config in PILOT_SAMPLE.items():
-        print(f"\n{config.name}:")
-        print(f"  Kinematic source: {config.kinematic_source}")
-        print(f"  v_infall = {config.v_infall} (+{config.v_infall_err_plus}/-{config.v_infall_err_minus}) km/s")
-        
-        if cluster_key == 'abell2146':
-            print(f"  NOTE: Not in Frontier Fields. Need to contact Coleman et al. or")
-            print(f"        reconstruct from LENSTOOL parameters in their Table 2.")
-            results[cluster_key] = {'status': 'manual_required'}
-        else:
-            downloaded = download_frontier_fields_kappa(cluster_key, output_dir, source_redshift)
-            results[cluster_key] = {'files': downloaded, 'status': 'downloaded' if downloaded else 'failed'}
-    
-    return results
+def residual(image, sigma):
+    return image - gaussian_filter(image, sigma, mode="reflect", truncate=4.0)
 
 
-# =============================================================================
-# DATA LOADING
-# =============================================================================
-
-@dataclass
-class ConvergenceMap:
-    """Container for a loaded convergence map with metadata."""
-    cluster_key: str
-    model: str
-    kappa: np.ndarray
-    header: dict
-    pixel_scale_arcsec: float
-    wcs: Optional[object] = None
-    source_redshift: float = 2.0
-    
-    @property
-    def shape(self):
-        return self.kappa.shape
-    
-    def get_physical_scale(self, z_cluster: float) -> float:
-        """Return pixel scale in kpc at cluster redshift (approximate)."""
-        # Simplified - would need proper cosmology
-        # At z~0.3, 1 arcsec ~ 4.5 kpc
-        kpc_per_arcsec = 4.5 * (1 + z_cluster) / 1.3  # Rough scaling
-        return self.pixel_scale_arcsec * kpc_per_arcsec
+def scores(image):
+    return dict(asymmetry=compute_asymmetry(image), rms=np.sqrt(np.mean(image**2)))
 
 
-def load_convergence_fits(filepath: Path, cluster_key: str, model: str) -> Optional[ConvergenceMap]:
-    """Load a FITS convergence map."""
-    if not ASTROPY_AVAILABLE:
-        print("ERROR: astropy required to load FITS files")
-        return None
-    
-    if not filepath.exists():
-        print(f"File not found: {filepath}")
-        return None
-    
-    print(f"Loading: {filepath}")
-    
-    with fits.open(filepath) as hdul:
-        # Primary extension or first image extension
-        if len(hdul) > 1 and hdul[1].data is not None:
-            data = hdul[1].data
-            header = hdul[1].header
-        else:
-            data = hdul[0].data
-            header = hdul[0].header
-        
-        # Get pixel scale from header
-        # Try various keywords
-        pixel_scale = None
-        for key in ['CDELT1', 'CD1_1', 'PIXSCALE']:
-            if key in header:
-                pixel_scale = abs(header[key])
-                if key in ['CDELT1', 'CD1_1']:
-                    pixel_scale *= 3600  # deg to arcsec
-                break
-        
-        if pixel_scale is None:
-            print("  Warning: Could not determine pixel scale, assuming 0.065 arcsec")
-            pixel_scale = 0.065  # Typical HFF pixel scale
-        
-        # Try to get WCS
-        try:
-            wcs = WCS(header)
-        except:
-            wcs = None
-        
-        return ConvergenceMap(
-            cluster_key=cluster_key,
-            model=model,
-            kappa=data.astype(np.float64),
-            header=dict(header),
-            pixel_scale_arcsec=pixel_scale,
-            wcs=wcs,
-        )
+def native(image, header, sigma):
+    step = abs(header["CDELT1"]) * 3600
+    size = image.shape[0]
+    if image.shape != (size, size) or not np.isclose(abs(header["CDELT2"])*3600, step):
+        raise ValueError("The native diagnostic assumes a square CATS grid")
+    r = residual(image, sigma)
+    magnitude, dx, dy = compute_dipole_moment(r)
+    weights = edge_weights(size, sigma)
+    rim = int(4*sigma + 0.5)
+    interior = np.max(np.abs(weights[rim:-rim]))
+    edge = [weights @ image.sum(axis=i) for i in (0, 1)]
+    if interior > 1e-9 or not np.allclose([dx, dy], edge, rtol=2e-9, atol=1e-6):
+        raise ArithmeticError("Reflected first-moment identity failed")
+    return dict(side_px=size, step_arcsec=step, sigma_px=sigma,
+                sigma_arcsec=sigma * step, d_pixel_per_n=magnitude / image.size,
+                d_arcsec_cubed=magnitude * step**3, max_interior_weight=interior,
+                **scores(r))
 
 
-def load_all_downloaded_maps(data_dir: Path) -> Dict[str, Dict[str, ConvergenceMap]]:
-    """Load all downloaded convergence maps."""
-    print("\n" + "=" * 60)
-    print("LOADING CONVERGENCE MAPS")
-    print("=" * 60)
-    
-    maps = {}
-    
-    for cluster_dir in data_dir.iterdir():
-        if not cluster_dir.is_dir():
-            continue
-        
-        cluster_key = cluster_dir.name
-        maps[cluster_key] = {}
-        
-        for fits_file in cluster_dir.glob("*.fits"):
-            # Parse model name from filename
-            model = fits_file.stem.split('_')[0].upper()
-            
-            kappa_map = load_convergence_fits(fits_file, cluster_key, model)
-            if kappa_map is not None:
-                maps[cluster_key][model] = kappa_map
-                print(f"  Loaded {cluster_key}/{model}: shape={kappa_map.shape}, "
-                      f"pixel_scale={kappa_map.pixel_scale_arcsec:.4f} arcsec")
-    
-    return maps
+def pixels(arcsec, step):
+    count = round(arcsec / step)
+    if count <= 0 or not math.isclose(count * step, arcsec):
+        raise ValueError("Angular size must span a positive integer number of pixels")
+    return count
 
 
-# =============================================================================
-# ANALYSIS PREPARATION
-# =============================================================================
-
-def prepare_cluster_data_for_analysis(kappa_map: ConvergenceMap, 
-                                       config: ClusterConfig) -> dict:
-    """
-    Prepare a cluster for wake signature analysis.
-    
-    Returns a dict compatible with the dsmt_analysis.py ClusterData format.
-    """
-    # For now, use observed map as both observed and baseline
-    # In real analysis, baseline would be constructed separately
-    
-    # Create mask for valid pixels (non-zero, finite)
-    mask = np.isfinite(kappa_map.kappa) & (kappa_map.kappa != 0)
-    
-    # Estimate noise level from edge regions
-    edge_width = 20
-    edge_pixels = np.concatenate([
-        kappa_map.kappa[:edge_width, :].flatten(),
-        kappa_map.kappa[-edge_width:, :].flatten(),
-        kappa_map.kappa[:, :edge_width].flatten(),
-        kappa_map.kappa[:, -edge_width:].flatten(),
-    ])
-    edge_pixels = edge_pixels[np.isfinite(edge_pixels)]
-    noise_estimate = np.std(edge_pixels) if len(edge_pixels) > 100 else 0.01
-    
-    return {
-        'name': config.name,
-        'cluster_key': kappa_map.cluster_key,
-        'model': kappa_map.model,
-        'z': config.z_cluster,
-        'kappa_obs': kappa_map.kappa,
-        'kappa_baseline': None,  # To be constructed
-        'kappa_error': np.full_like(kappa_map.kappa, noise_estimate),
-        'pixel_scale': kappa_map.pixel_scale_arcsec,
-        'mask': mask,
-        'merger_axis_angle': config.merger_axis_angle,
-        # Kinematic parameters
-        'v_infall': config.v_infall,
-        'v_infall_err': (config.v_infall_err_plus + config.v_infall_err_minus) / 2,
-        'mach': config.mach,
-        't_collision': config.t_collision,
-    }
+def sky_grid(reference, grid):
+    step = grid["step_arcsec"]
+    n = pixels(grid["side_arcsec"], step)
+    target = WCS(naxis=2)
+    target.wcs.crpix = [(n+1)/2] * 2
+    target.wcs.crval = [reference["CRVAL1"], reference["CRVAL2"]]
+    target.wcs.cdelt = [-step/3600, step/3600]
+    target.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    y, x = np.indices((n, n))
+    return target.all_pix2world(x, y, 0)
 
 
-def print_sample_summary():
-    """Print a summary of the pilot sample."""
-    print("\n" + "=" * 60)
-    print("DARK SECTOR MEMORY TEST - PILOT SAMPLE SUMMARY")
-    print("=" * 60)
-    
-    print("\nCluster           z      v_infall (km/s)      Mach    t_coll (Gyr)")
-    print("-" * 70)
-    
-    for key, config in PILOT_SAMPLE.items():
-        v_str = f"{config.v_infall:.0f} (+{config.v_infall_err_plus:.0f}/-{config.v_infall_err_minus:.0f})"
-        mach_str = f"{config.mach:.1f}±{config.mach_err:.1f}" if config.mach else "—"
-        t_str = f"{config.t_collision:.2f}" if config.t_collision else "—"
-        
-        print(f"{config.name:17s} {config.z_cluster:.3f}  {v_str:22s}  {mach_str:8s}  {t_str}")
-    
-    print("\nKinematic Sources:")
-    for key, config in PILOT_SAMPLE.items():
-        print(f"  {config.name}: {config.kinematic_source}")
-    
-    print("\nLensing Data Status:")
-    print("  MACSJ0416:   MAST Frontier Fields (CATS, GRALE) - PUBLIC")
-    print("  Abell 2744:  MAST Frontier Fields (CATS, GRALE) - PUBLIC")
-    print("  Abell 2146:  Coleman et al. 2017 - CONTACT AUTHORS")
+def sample_sky(image, header, sky):
+    x, y = WCS(header).celestial.all_world2pix(*sky, 0)
+    sampled = map_coordinates(image, [y, x], order=1, mode="constant", cval=np.nan)
+    if not np.isfinite(sampled).all():
+        raise ValueError("Incomplete sky coverage. Refusing to fill missing pixels.")
+    return sampled
 
 
-# =============================================================================
-# MAIN
-# =============================================================================
+def windows(r, grid):
+    step = grid["step_arcsec"]
+    shift = pixels(grid["shift_arcsec"], step)
+    for width in grid["windows_arcsec"]:
+        n = pixels(width, step)
+        margin = len(r) - n
+        if margin < 0 or margin % 2:
+            raise ValueError("Window must center exactly on the common grid")
+        offsets = [(0, 0)]
+        if width == grid["centering_window_arcsec"]:
+            offsets.extend([(shift, 0), (-shift, 0), (0, shift), (0, -shift)])
+        for dx, dy in offsets:
+            x0, y0 = margin//2 + dx, margin//2 + dy
+            if min(x0, y0) < 0 or max(x0, y0) + n > len(r):
+                raise ValueError("Shifted window extends outside filtered field")
+            sub = r[y0:y0+n, x0:x0+n]
+            yield dict(window_arcsec=width, dx_arcsec=dx*step, dy_arcsec=dy*step,
+                       **scores(sub))
+
+
+def write_table(folder, name, rows):
+    with (folder / f"{name}.csv").open("w", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=list(rows[0]), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def analyze(rows, paths, config, out):
+    grid = config["grid"]
+    references = {r["cluster"]: fits.getheader(paths[r["filename"]])
+                  for r in rows if r["team"] == "diego" and r["role"] == "primary"}
+    native_rows, matched, shifted = [], [], []
+    for row in rows:
+        info = {k: row[k] for k in ("cluster", "team", "version", "role")}
+        image, header = load_fits_convergence(paths[row["filename"]])
+        if row["team"] == "cats":
+            native_rows.append(dict(info, **native(image, header, config["native_sigma_pixels"])))
+        if row["role"] == "primary":
+            ref = references[row["cluster"]]
+            field = sample_sky(image, header, sky_grid(ref, grid))
+            r = residual(field, grid["sigma_arcsec"] / grid["step_arcsec"])
+            for measurement in windows(r, grid):
+                target = shifted if measurement["dx_arcsec"] or measurement["dy_arcsec"] else matched
+                target.append(dict(info, center_ra_deg=ref["CRVAL1"],
+                                   center_dec_deg=ref["CRVAL2"], **measurement))
+        del image
+
+    ranks = []
+    for team in ("cats", "diego"):
+        for width in grid["windows_arcsec"]:
+            subset = {r["cluster"]: r["asymmetry"] for r in matched
+                      if r["team"] == team and r["window_arcsec"] == width}
+            ordered = ["macs0416", "abell2744", "abell370"]
+            rho, p = permutation_correlation([1600, 2000, 3000], [subset[c] for c in ordered])
+            ranks.append(dict(team=team, window_arcsec=width, n_clusters=len(subset),
+                              rho_legacy_labels=rho, exact_two_sided_p=p))
+    out.mkdir(parents=True, exist_ok=True)
+    for name, data in (("inputs", rows), ("native", native_rows), ("matched", matched),
+                       ("shifted", shifted), ("legacy_ranks", ranks)):
+        write_table(out, name, data)
+        print(f"{name}.csv  {len(data)} rows")
+    draw_checks(matched, shifted, grid, out)
+
+
+def draw_checks(matched, shifted, grid, out):
+    import matplotlib.pyplot as plt
+
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4.7), sharey=True)
+    width = grid["centering_window_arcsec"]
+    clusters = [("abell2744", "Abell 2744", "#884096", "o"),
+                ("abell370", "Abell 370", "#087972", "s"),
+                ("macs0416", "MACS J0416", "#215399", "^")]
+    for ax, team, title in zip(axes, ("cats", "diego"), ("CATS", "Diego")):
+        for cluster, label, color, mark in clusters:
+            def select(rows):
+                return [r for r in rows if r["team"] == team and r["cluster"] == cluster]
+            center = select(matched)
+            ax.plot([r["window_arcsec"] for r in center], [r["asymmetry"] for r in center],
+                    color=color, marker=mark, ms=7, lw=2, label=label)
+            offsets = select(shifted)
+            ax.scatter([width] * len(offsets), [r["asymmetry"] for r in offsets],
+                       color=color, marker="_", s=165, zorder=3)
+        ax.set(title=title, xticks=grid["windows_arcsec"], xlabel="Square width (arcsec)")
+        ax.grid(axis="y", alpha=0.2)
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.margins(x=0.13, y=0.12)
+    axes[0].set_ylabel("Rotational asymmetry")
+    fig.suptitle("One sky grid per cluster, two lens reconstructions", weight="bold", y=.96)
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="upper center", ncol=3,
+               frameon=False, bbox_to_anchor=(.5, .89))
+    fig.subplots_adjust(top=.72, left=.09, right=.97, bottom=.23, wspace=.13)
+    fig.text(.5, .045, f"Short bars show four {grid['shift_arcsec']}″ shifts of the {width}″ window. "
+             "They indicate sensitivity to centering.", ha="center", color="#3b465a")
+    fig.savefig(out / "fig_map_checks.png", dpi=160)
+    plt.close(fig)
+
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Dark Sector Memory Test - Data Pipeline",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
-Examples:
-    python download_and_analyze.py --download
-    python download_and_analyze.py --summary
-    python download_and_analyze.py --analyze --data-dir ./dsmt_data
-        """
-    )
-    
-    parser.add_argument('--download', action='store_true',
-                        help='Download convergence maps from MAST')
-    parser.add_argument('--analyze', action='store_true',
-                        help='Run analysis on downloaded data')
-    parser.add_argument('--summary', action='store_true',
-                        help='Print sample summary')
-    parser.add_argument('--data-dir', type=Path, default=Path('./dsmt_data'),
-                        help='Data directory (default: ./dsmt_data)')
-    parser.add_argument('--source-z', type=int, default=2, choices=[1, 2, 4, 9],
-                        help='Source redshift for kappa maps (default: 2)')
-    
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--download", action="store_true", help="Fetch missing maps from MAST")
+    parser.add_argument("--analyze", action="store_true", help="Measure all verified maps")
+    parser.add_argument("--summary", action="store_true", help="Print map manifest")
+    parser.add_argument("--data-dir", type=Path, default=ROOT / "data")
+    parser.add_argument("--output-dir", type=Path, default=ROOT / "results")
     args = parser.parse_args()
-    
-    if args.summary or (not args.download and not args.analyze):
-        print_sample_summary()
-    
-    if args.download:
-        results = download_all_pilot_data(args.data_dir, args.source_z)
-        
-        print("\n" + "=" * 60)
-        print("DOWNLOAD SUMMARY")
-        print("=" * 60)
-        for cluster, result in results.items():
-            status = result.get('status', 'unknown')
-            if status == 'downloaded':
-                files = result.get('files', {})
-                print(f"  {cluster}: {len(files)} files downloaded")
-            else:
-                print(f"  {cluster}: {status}")
-    
-    if args.analyze:
-        # Load downloaded maps
-        maps = load_all_downloaded_maps(args.data_dir)
-        
-        if not maps:
-            print("\nNo data found. Run with --download first.")
-            return
-        
-        # Prepare for analysis
-        print("\n" + "=" * 60)
-        print("PREPARING DATA FOR ANALYSIS")
-        print("=" * 60)
-        
-        analysis_data = []
-        for cluster_key, model_maps in maps.items():
-            config = PILOT_SAMPLE.get(cluster_key)
-            if config is None:
-                continue
-            
-            for model, kappa_map in model_maps.items():
-                data = prepare_cluster_data_for_analysis(kappa_map, config)
-                analysis_data.append(data)
-                print(f"  Prepared: {data['name']} ({model})")
-        
-        print(f"\n  Total: {len(analysis_data)} convergence maps ready for analysis")
-        print("\n  Next step: Import dsmt_analysis.py and run wake signature analysis")
-        print("  See notebooks/full_analysis.ipynb for example workflow")
+    config = yaml.safe_load(CONFIG.read_text())
+    rows = manifest(config)
+    if args.summary or not (args.download or args.analyze):
+        for row in rows:
+            print(row["role"], row["url"], row["bytes"])
+    if args.download or args.analyze:
+        paths = {r["filename"]: obtain(args.data_dir, r, args.download) for r in rows}
+        if args.analyze:
+            analyze(rows, paths, config, args.output_dir)
 
 
 if __name__ == "__main__":

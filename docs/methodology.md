@@ -1,111 +1,68 @@
-# Dark Sector Memory Test: Detailed Methodology
+# Measurement protocol
 
-## 1. Lensing Reconstruction Pipeline
+Updated 25 December 2026. This document describes the calculations in the [methods manuscript](../paper/dsmt_paper_draft.md). The [earlier protocol](https://github.com/LBCplus/Dark-Sector-Memory-Test/blob/9bdf1ea9251781a3826d07b4807d1109453f0526/docs/methodology.md) is retained for comparison.
 
-### 1.1 Weak Lensing Shear Measurement
+## Input selection
 
-The observed ellipticity of background galaxies provides a noisy estimate of the reduced shear g = γ/(1-κ). In the weak-lensing regime (κ << 1), g ≈ γ.
+The [manifest](../configs/pilot_study.yaml) is the sole configuration for this analysis. Each row names one uncompressed `kappa.fits` image from the [Frontier Fields archive](https://archive.stsci.edu/prepds/frontier/lensmodels/). The loader verifies the entire file, reads the primary HDU through Astropy, retains its world coordinate system (WCS) and casts the image to float64. It rejects nonfinite data and incomplete sky coverage. We retain all finite values, including those above 10. The analysis uses no masks, clipping, inpainting, redshift conversion or peak normalization.
 
-**Data Sources:**
-- MACSJ0416: CLASH + HFF + BUFFALO (F435W-F160W, depth ~28.5-29 mag)
-- Abell 2146: GO-12871 (F606W, F814W, depth ~27 mag)
-- Abell 2744: CLASH + HFF (F435W-F160W, depth ~28.5-29 mag)
+| Cluster | CATS | Diego | Grid center RA, Dec (degrees) |
+| --- | --- | --- | --- |
+| MACS J0416 | v4 | v4.1 | 64.036740, −24.074110 |
+| Abell 2744 | v4.1 | v4.1 | 3.5874847, −30.389517 |
+| Abell 370 | v4 | v4.1 | 39.969714, −1.5719062 |
 
-**Shape Measurement Pipeline:**
-1. Source detection: SExtractor on stacked images; S/N > 10
-2. PSF modeling: TinyTim or PSFEx on stellar sources
-3. Shape measurement: KSB+ or lensfit; correct for PSF anisotropy
-4. Photo-z estimation: BPZ or EAZY; select z_phot > z_cluster + 0.1
+The CATS v4 Abell 2744 file serves only as a version check. The Diego reference coordinates define a reproducible common origin for each pair. They carry no assumption about a physical center, subcluster position or direction of motion.
 
-### 1.2 Strong Lensing Constraints
+## Full native grids
 
-Multiple-image systems provide high-S/N constraints on inner mass distribution.
+Let $S$ be the separable SciPy Gaussian filter with `mode="reflect"` and `truncate=4.0`. Subtract the smoothed convergence from the original to form $R=(I-S)\kappa$. For comparison with the January pilot, use $\sigma=40$ native pixels, about 12″ for two clusters and 8″ for Abell 370. Smoothing suppresses small-scale structure in the **smoothed image**. Subtraction emphasizes that structure in the **residual**. The residual also retains noise and features introduced by the lens model.
 
-**Key Sources:**
-- MACSJ0416: Grayson et al. (2024) - 237 spectroscopic images
-- Abell 2744: Mahler et al. (2018) - 181 images
-- RX J2129: Caminha et al. (2019) - MUSE spectroscopy
+Let $N$ count pixels, $x_j=j-n_x/2$ and $y_i=i-n_y/2$ with zero-indexed columns and rows. Define
 
-### 1.3 Convergence Reconstruction
+$$
+d_x=\sum_{ij}x_j R_{ij},\qquad d_y=\sum_{ij}y_i R_{ij},\qquad D_{\rm pix}/N=\sqrt{d_x^2+d_y^2}/N.
+$$
 
-**Method A: Kaiser-Squires Inversion**
-Direct inversion in Fourier space: κ̃(k) = (k₁² - k₂² + 2ik₁k₂) / |k|² × γ̃(k)
+This diagnostic uses pixel coordinates and unit pixel area. For square pixels of width $s$ arcsec, the unnormalized angular integral is $s^3\sqrt{d_x^2+d_y^2}$ in arcsec³. The factor combines one coordinate and two dimensions of area. The archived draft divided by pixel count, while the original function returned the unnormalized integral. The precise normalization of the January table is uncertain.
 
-**Method B: Parametric Modeling (LENSTOOL)**
-Fit dPIE or NFW profiles to shear + strong-lensing constraints via MCMC.
+### Why the signed first moment cancels
 
-**Method C: Free-Form (GRALE)**
-Genetic algorithm optimization on adaptive grid.
+Assume both the map and kernel are integrable with finite absolute first moments. Substituting $x=u+v$ in the convolution integral gives
 
----
+$$
+\int x(G*\kappa)(x)\,d^2x
+=\left(\int G\right)\left(\int u\kappa(u)\,d^2u\right)
++\left(\int vG(v)\,d^2v\right)\left(\int\kappa\right).
+$$
 
-## 2. Baseline Construction
+For a centered, unit-integral kernel the second term vanishes and the first equals the original moment. Thus $\int xR(x)\,d^2x=0$ even for strongly asymmetric input. Taking the norm after summing leaves the cancellation intact.
 
-### 2.1 Parametric Baseline (NFW + Multipole)
+On a finite grid the corresponding exact identity is
 
-Model form:
-κ_baseline(r,θ) = Σᵢ κ_NFW,i(r; Mᵢ, cᵢ, xᵢ) + Σₗₘ aₗₘ Yₗₘ(θ)
+$$
+\langle x,(I-S)\kappa\rangle=\langle x-S^{\mathsf T}x,\kappa\rangle.
+$$
 
-Procedure:
-1. Identify mass peaks from κ_obs (local maxima above 3σ)
-2. Initialize NFW parameters from ΛCDM mass-concentration relation
-3. Fit via Levenberg-Marquardt
-4. Compute residual: Δκ = κ_obs - κ_baseline
+For this reflected symmetric filter, $S^{\mathsf T}=S$. A symmetric stencil preserves linear coordinates wherever the full kernel fits. With radius 160 pixels, only the outer 160 columns on either side contribute to the x component, and the analogous rows to the y component, up to rounding. The program checks both components against the one-dimensional boundary weights and requires the absolute interior weights to be below $10^{-9}$ pixel. A mask or a post-filter window replaces $x$ by $Wx$ in the identity. Moving or introducing a boundary can change the moment.
 
-### 2.2 Simulation-Matched Baseline
+## Paired sky measurements
 
-Sources:
-- Galaxy Cluster Merger Catalog (ZuHone et al. 2018)
-- TNG-Cluster (2024-2025)
-- BAHAMAS-MACSIS
+1. Construct a 300 × 300 tangent-plane grid at the Diego `CRVAL` for each cluster. Set `CRPIX` to (150.5, 150.5), the pixel increments to (−0.6″, +0.6″), and axes to RA–TAN and Dec–TAN. Use zero-based arguments for Astropy's pixel transformations.
+2. Convert grid pixels to sky coordinates, then to each input's pixels. Bilinearly interpolate with `map_coordinates` in row, column order. Require every sample to lie inside the source map.
+3. Apply the reflected Gaussian once on the entire 180″ field with $\sigma=12$″ (20 pixels). Extract centered squares of widths 120″, 150″ and 180″ **after** subtraction. The outer filter boundary can influence all three windows.
+4. For the 150″ square also move the window and its rotation center together by five pixels along each signed axis. Keep the filtered field fixed. Positive grid x points toward decreasing RA, positive y toward increasing Dec. These offsets probe sensitivity, without a probability model for center error.
+5. In each square $W$, rotate the subarray 180° about its geometric center and compute
 
-Matching procedure:
-1. Characterize cluster: M_200, mass ratio μ, morphology
-2. Query simulation library for analogs
-3. Project to observed viewing geometry
-4. Extract simulated κ as baseline
+$$
+A=\frac{\sum_W |R-R_{180}|}{2\sum_W|R|},\qquad
+{\rm RMS}=\sqrt{\frac{1}{N_W}\sum_W R^2}.
+$$
 
----
+The triangle inequality gives $0\le A\le1$ for nonzero support. Zero support is undefined and raises an error. Multiplication by a common positive factor cancels in $A$ but rescales RMS. Opposite signed deviations and displaced peaks can both produce large asymmetry. The statistic carries no direction of motion.
 
-## 3. Morphological Metrics
+## What is matched
 
-### 3.1 Dipole Moment
-**d** = ∫ Δκ(x) **x** d²x
+The two maps of each object share a sky footprint, angular sampling, rotation center and filter. Their effective resolution, modeling priors, correlated errors and available lens constraints can still differ. Angular matching across clusters does not fix a common physical scale. A version difference, a team difference and an aperture difference each probe a choice in the analysis. None increases the cluster count.
 
-Measures preferred direction of excess mass.
-
-### 3.2 Quadrupole Anisotropy
-Q_ij = ∫ Δκ(x) (xᵢxⱼ - δᵢⱼ|x|²/2) d²x
-
-Q = (λ₁ - λ₂)/(λ₁ + λ₂) where λ are eigenvalues.
-
-### 3.3 Tail-Alignment Index
-T = cos(2(θ_residual - θ_merger))
-
-Range [-1, +1]: +1 = aligned, -1 = perpendicular.
-
-### 3.4 Asymmetry Score
-A = Σ|Δκ(x) - Δκ(-x)| / (2 Σ|Δκ(x)|)
-
-Range [0, 1]: 0 = symmetric.
-
-### 3.5 Centroid Displacement
-|Δx_c| = |x_c,obs - x_c,baseline|
-
-### 3.6 Power Spectrum
-P(k) = |Δκ̃(k)|²; P_total = ∫ P(k) dk
-
----
-
-## 4. Kinematic Inference
-
-### 4.1 X-ray Shock Analysis
-From Rankine-Hugoniot: T₂/T₁ = (5M² - 1)(M² + 3)/(16M²)
-v_shock = M × c_s where c_s = √(γkT/μm_p)
-
-### 4.2 Spectroscopic Velocities
-Δv = c(z₁ - z₂)/(1 + z_cluster) between subclusters.
-
-### 4.3 Bayesian Forward Modeling
-Parameters: M_total, μ, v_infall, b, t_coll, α
-Method: MCMC sampling comparing GADGET simulations to observations.
+See the [analysis amendment](statistical_analysis_plan.md) for the limits on interpretation and the criteria for a future test.

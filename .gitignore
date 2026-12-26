@@ -76,3 +76,5 @@ chains/
 # Keep these
 !data/.gitkeep
 !.gitkeep
+
+/results/

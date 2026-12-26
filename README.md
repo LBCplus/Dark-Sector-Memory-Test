@@ -1,259 +1,53 @@
-# Dark Sector Memory Test (DSMT)
+# Dark Sector Memory Test
 
-### Probing Dark Matter and Dark Energy History-Dependence via Cluster Mergers
+**Can the history of a galaxy cluster merger help predict the lensing map we see today?**
 
-[![arXiv](https://img.shields.io/badge/arXiv-coming%20soon-b31b1b.svg)](https://arxiv.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
-[![Status](https://img.shields.io/badge/status-pilot%20analysis%20in%20progress-green.svg)]()
+DSMT studies that question by checking how measurements of cluster structure respond to the way a map is reconstructed and filtered. The current methods study uses three Hubble Frontier Fields clusters. It shows that the map boundary controls the original dipole and that the chosen center can change the asymmetry ranking. Whether merger history adds predictive information beyond standard structure formation remains open.
 
-**A model-agnostic observational framework for testing kinematic-history dependence in gravitational lensing**
+[Read the manuscript](paper/dsmt_paper_draft.md) · [Methods](docs/methodology.md) · [Amended analysis plan](docs/statistical_analysis_plan.md) · [GEFE calculation](docs/gefe_predictions.md)
 
----
+## What changed on 25 December 2026
 
-## 🔭 Overview
+- **The original dipole depends on the map boundary.** After centered Gaussian subtraction, an isolated interior feature can give zero signed first moment. We retire this statistic as a primary indicator of a wake.
+- **The center can change the result.** At the reference centers, both CATS and Diego give the same asymmetry ranking in three square windows. Moving the 150″ window by 3″ in any of four tested directions exchanges the top two CATS clusters. The map reconstructions and windows reuse the same three objects.
+- **The pilot is exploratory.** The archived numerical table could not be reproduced from the named public maps with the stated filter. The pilot establishes neither a velocity trend nor a detection or exclusion of new physics. Abell 2146 stays outside this analysis.
 
-The **Dark Sector Memory Test** is a model-agnostic observational framework for testing whether gravitational lensing encodes kinematic history beyond the instantaneous matter distribution.
+![Rotational asymmetry of three clusters by window, reconstruction and center](paper/figures/fig_map_checks.png)
 
-Multiple theoretical frameworks predict "memory" effects in the dark sector:
+## Reproduce the study
 
-| Theory | Mechanism | Prediction |
-|--------|-----------|------------|
-| **Superfluid Dark Matter** | Phase transitions at critical velocity | Turbulent wakes (Sivakumar+ 2025) |
-| **Non-Markovian EFT** | Memory kernels from heavy fields | Smooth power-law response (Chaudhuri+ 2025) |
-| **Nonlocal Gravity** | Retarded stress-energy coupling | Logarithmic response (Maggiore+ 2014) |
-| **GEFE** | Scalar field sourced by DM shear | Power-law × memory function (see [`docs/gefe_predictions.md`](docs/gefe_predictions.md)) |
-| **ΛCDM** | No history dependence | No correlation (null hypothesis) |
-
-> DSMT tests a *family* of memory-type theories and makes no commitment to any single one. The GEFE companion note at [`docs/gefe_predictions.md`](docs/gefe_predictions.md) specifies GEFE's predictions so that it can participate in the AIC/BIC comparison on the same footing as the three published frameworks above. The DSMT observational program is independent of GEFE's success or failure.
-
-**The key question:** Do lensing convergence residuals correlate with merger infall velocity?
-
-Despite theoretical predictions, **no systematic observational test has been performed** — until now.
-
----
-
-## 📊 Pilot Analysis Results (January 2026)
-
-### Current Sample
-
-We have analyzed **three merging galaxy clusters** with Hubble Frontier Fields convergence maps and published kinematic constraints:
-
-| Cluster | z | v_infall (km/s) | Mach | Geometry | Kinematic Source |
-|---------|---|-----------------|------|----------|------------------|
-| **MACSJ0416** | 0.396 | 1600 ± 400 | — | Plane-of-sky | Jauzac+ 2015 |
-| **Abell 2744** | 0.308 | 2000 ± 200 | 1.2 | Plane-of-sky | Chadayammuri+ 2024 |
-| **Abell 370** | 0.375 | ~3000 (LOS) | — | **Line-of-sight** | Bimodal redshifts |
-
-### Key Finding: Geometry Dependence
-
-**Plane-of-sky mergers show a positive correlation between infall velocity and residual dipole moment:**
-
-| Cluster | v (km/s) | Dipole | Asymmetry | Residual RMS |
-|---------|----------|--------|-----------|--------------|
-| MACSJ0416 | 1600 | 0.037 | 0.886 | 0.066 |
-| Abell 2744 | 2000 | 0.044 | 0.934 | 0.087 |
-
-**Abell 370 deviates from this trend** — but this is physically expected: its merger is largely along the line of sight, so any wake signature would be foreshortened in projection.
-
-### Preliminary Interpretation
-
-- For **plane-of-sky mergers**, higher infall velocity → larger dipole moment and asymmetry
-- This is **consistent with wake signature predictions** from superfluid DM and nonlocal gravity
-- **Line-of-sight mergers** require projection corrections before inclusion
-
-### Next Steps
-
-- **Abell 2146** (v = 2700 km/s, Mach = 2.3 ± 0.2) — best-constrained kinematics from shock measurements (Russell+ 2012). Convergence map requested from Coleman/King.
-- With 3+ plane-of-sky mergers, we can compute statistically meaningful correlations
-
----
-
-## 🎯 What This Project Does
-
-1. **Reconstructs** lensing convergence maps from HST weak+strong lensing data
-2. **Constructs** ΛCDM baseline models via parametric fitting (Gaussian smoothing)
-3. **Computes** residual maps: Δκ = κ_obs − κ_baseline
-4. **Measures** six morphological metrics quantifying residual structure
-5. **Tests** for correlations between metrics and published merger kinematics
-
----
-
-## 🚀 Quick Start
-
-### Installation
+Run from the repository root. The reference environment used Python 3.14.3. The requirements file pins the five direct scientific and configuration dependencies.
 
 ```bash
-git clone https://github.com/LBCplus/Dark-Sector-Memory-Test.git
-cd Dark-Sector-Memory-Test
-pip install -r requirements.txt
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m unittest discover -s code -v
+python code/download_and_analyze.py --summary
+python code/download_and_analyze.py --download --analyze
+python code/make_theory_predictions.py
 ```
 
-### Download Data
+The download reads seven public FITS files from MAST (about 75 MB total), verifies byte counts and SHA-256 hashes, and leaves existing data in place. For offline use, pass `--analyze --data-dir /path/to/maps` with the exact files from [the manifest](configs/pilot_study.yaml). A different or incomplete file stops the run. The command uses the native convergence products without a source-redshift switch.
 
-```bash
-# Download Frontier Fields convergence maps from MAST
-python code/download_and_analyze.py --download --data-dir ./data
-```
+Both programs write to `results/` unless given `--output-dir`. Reruns replace their named outputs. The figure scripts leave the manuscript figures untouched.
 
-### Run Analysis
+| Output | Contents |
+| --- | --- |
+| `inputs.csv` | Seven verified products, archive URLs, versions, sizes and hashes |
+| `native.csv` | Three full CATS maps and the alternate Abell 2744 version |
+| `matched.csv` | Eighteen centered windows on paired sky grids |
+| `shifted.csv` | Twenty-four additional measurements with displaced centers |
+| `legacy_ranks.csv` | Six descriptive rank checks against the historical velocity labels |
+| `gefe.csv` | Nine mass energies and three illustrative input choices |
+| `fig_map_checks.png`, `fig_gefe_sensitivity.png` | Figures for the methods study and the arithmetic audit |
 
-```bash
-python code/download_and_analyze.py --analyze --data-dir ./data
-```
+The manifest replaces the duplicate configuration and the old redshift-specific download helpers. Use `code/download_and_analyze.py` for public data. The standalone `code/dsmt_analysis.py` demonstration generates synthetic maps with an injected signal. Its output is separate from all observations.
 
----
+## Data, history and credit
 
-## 📁 Repository Structure
+This work uses the [Hubble Frontier Fields lens models at MAST](https://archive.stsci.edu/prepds/frontier/lensmodels/), contributed by the CATS and Diego lens-model teams. Follow the archive's acknowledgments and team citation guidance when reusing these data. FITS files are excluded from this repository.
 
-```
-Dark-Sector-Memory-Test/
-├── README.md                       # You are here
-├── LICENSE                         # MIT License
-├── CITATION.cff                    # Citation metadata
-├── requirements.txt                # Python dependencies
-│
-├── paper/
-│   ├── dsmt_paper_draft.md         # Manuscript draft
-│   └── figures/                    # Publication figures
-│
-├── code/
-│   ├── dsmt_analysis.py            # Main analysis module (~700 lines)
-│   └── download_and_analyze.py     # Data pipeline with published kinematics
-│
-├── docs/
-│   ├── methodology.md              # Detailed methods
-│   └── statistical_analysis_plan.md # Pre-specified analysis
-│
-├── configs/
-│   └── pilot_study.yaml            # Analysis configuration with kinematic params
-│
-└── data/                           # Data directory (not tracked)
-    └── .gitkeep
-```
+The [April 2026 snapshot](https://github.com/LBCplus/Dark-Sector-Memory-Test/tree/9bdf1ea9251781a3826d07b4807d1109453f0526) preserves the January pilot, its figures and the first GEFE companion note. Other PNGs in `paper/figures/` predate this revision and are historical. Only the two figures listed above describe the current analysis.
 
----
-
-## 📐 Morphological Metrics
-
-We quantify lensing residual structure using six metrics:
-
-| Metric | Symbol | Definition | Interpretation |
-|--------|--------|------------|----------------|
-| **Dipole moment** | \|d\| | ∫ Δκ(x) **x** d²x | Preferred direction of excess mass |
-| **Quadrupole** | Q | Eigenvalue ratio of Q_ij | Elongation of residuals |
-| **Tail-alignment** | T | cos(2(θ_res − θ_merger)) | Alignment with merger axis |
-| **Asymmetry** | A | Σ\|Δκ − Δκ_180°\| / 2Σ\|Δκ\| | Departure from point symmetry |
-| **Centroid offset** | \|Δx_c\| | \|x_obs − x_baseline\| | Mass center displacement |
-| **Power spectrum** | P_tot | ∫ P(k) dk | Total residual structure |
-
----
-
-## 📊 Pilot Sample
-
-| Cluster | z | v_infall (km/s) | Data Source | Status |
-|---------|---|-----------------|-------------|--------|
-| **MACSJ0416** | 0.396 | 1600 ± 400 | HFF CATS v4 | ✅ Analyzed |
-| **Abell 2744** | 0.308 | 2000 ± 200 | HFF CATS v4.1 | ✅ Analyzed |
-| **Abell 370** | 0.375 | ~3000 (LOS) | HFF CATS v4 | ✅ Analyzed (LOS geometry) |
-| **Abell 2146** | 0.232 | 2700 (+400/−300) | Coleman+ 2017 | ⏳ Data requested |
-
-### Kinematic Sources
-
-- **MACSJ0416**: Jauzac et al. 2015, MNRAS 446, 4132
-- **Abell 2744**: Chadayammuri et al. 2024, arXiv:2407.03142 (2.1 Ms Chandra + JWST)
-- **Abell 370**: Bimodal galaxy redshift distribution (~3000 km/s separation)
-- **Abell 2146**: Russell et al. 2012, MNRAS 423, 236 (shock Mach numbers)
-
----
-
-## 🎓 Theoretical Background
-
-### Why "Memory"?
-
-Standard ΛCDM predicts that lensing depends only on the **current** matter distribution. Several beyond-ΛCDM theories predict dependence on **kinematic history**:
-
-**Superfluid Dark Matter** (Berezhiani & Khoury 2015)
-> "Merger dynamics depend on the infall velocity versus phonon sound speed; distinct mass peaks in bullet-like cluster mergers correspond to superfluid and normal components."
-
-**Sivakumar et al. (2025)** — Most direct prediction:
-> "Merger-induced turbulence should produce asymmetric, fine-structure residuals in lensing maps, **correlated with infall velocity**."
-
-**Non-Markovian EFT** (Chaudhuri et al. 2025)
-> Memory kernels from integrated-out heavy fields produce history-dependent gravitational response.
-
-**Nonlocal Gravity** (Maggiore & Mancarella 2014)
-> Past stress-energy contributes to present gravitational dynamics via retarded Green's functions.
-
-### The Gap We Address
-
-Cognola et al. (2022) tested nonlocal gravity against cluster lensing and found it **indistinguishable from GR** using standard methods, concluding that "a different discriminator is needed."
-
-**DSMT is that discriminator.**
-
----
-
-## 📚 Key References
-
-### Theoretical Foundations
-- Berezhiani & Khoury (2015) — Superfluid DM framework — [PRD 92, 103510](https://doi.org/10.1103/PhysRevD.92.103510)
-- Sivakumar et al. (2025) — Turbulent mergers — [PRD 111, 083511](https://doi.org/10.1103/PhysRevD.111.083511)
-- Chaudhuri et al. (2025) — Non-Markovian EFT — [arXiv:2509.22293](https://arxiv.org/abs/2509.22293)
-- Maggiore & Mancarella (2014) — Nonlocal gravity — [PRD 90, 023005](https://doi.org/10.1103/PhysRevD.90.023005)
-
-### Observational Data
-- Grayson et al. (2024) — MACSJ0416 BUFFALO model — [MNRAS 536, 2690](https://doi.org/10.1093/mnras/stae2123)
-- Russell et al. (2012) — Abell 2146 kinematics — [MNRAS 423, 236](https://doi.org/10.1111/j.1365-2966.2012.20808.x)
-- Chadayammuri et al. (2024) — Abell 2744 multiwavelength — [arXiv:2407.03142](https://arxiv.org/abs/2407.03142)
-- Coleman et al. (2017) — Abell 2146 strong lensing — [MNRAS 464, 2469](https://doi.org/10.1093/mnras/stw2493)
-
-### Gap Identification
-- Cognola et al. (2022) — Nonlocal gravity vs. GR degeneracy — [arXiv:2205.03216](https://arxiv.org/abs/2205.03216)
-
----
-
-## 🤝 Contributing
-
-Contributions welcome! Particularly interested in:
-- **Additional cluster convergence maps** with published kinematic constraints
-- Simulation comparisons (TNG-Cluster, BAHAMAS)
-- Statistical methodology improvements
-- Theoretical predictions from other frameworks
-
-Please open an issue or submit a pull request.
-
----
-
-## 📄 Citation
-
-If you use this code or methodology, please cite:
-
-```bibtex
-@software{dsmt2026,
-  author = {[Author]},
-  title = {Dark Sector Memory Test: Probing Dark Matter and Dark Energy History-Dependence via Cluster Mergers},
-  year = {2026},
-  url = {https://github.com/LBCplus/Dark-Sector-Memory-Test}
-}
-```
-
----
-
-## 📜 License
-
-This project is licensed under the MIT License — see [LICENSE](LICENSE) for details.
-
----
-
-## 🙏 Acknowledgments
-
-- HST Frontier Fields and BUFFALO teams for public lensing data
-- MAST archive for data hosting
-- Chandra X-ray Observatory for archival data
-- The lensing community for published convergence maps
-
----
-
-<p align="center">
-  <i>Testing whether gravity remembers</i>
-</p>
+Luis Barrera Castañón · [Citation metadata](CITATION.cff) · [Software license](LICENSE)

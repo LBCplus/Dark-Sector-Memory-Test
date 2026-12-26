@@ -1,60 +1,21 @@
 cff-version: 1.2.0
-message: "If you use this software, please cite it as below."
+message: "Please cite the DSMT software and credit the archived lens models separately."
 type: software
-title: "Dark Sector Memory Test: Probing Dark Matter and Dark Energy History-Dependence via Cluster Mergers"
+title: "Dark Sector Memory Test: Boundary and centering effects in cluster lensing maps"
 abstract: >-
-  A model-agnostic observational framework for testing whether gravitational 
-  lensing encodes kinematic history beyond the instantaneous matter distribution.
-  Tests predictions from superfluid dark matter, non-Markovian EFT, and nonlocal 
-  gravity using morphological correlations between lensing residuals and merger 
-  kinematics in galaxy clusters. This is the first systematic test for dark-sector
-  memory effects in gravitational lensing.
+  An exploratory methods study using paired Hubble Frontier Fields reconstructions
+  of three galaxy clusters. The software evaluates the boundary dependence of a
+  signed residual moment and the sensitivity of rotational asymmetry to the
+  measurement center, aperture and reconstruction.
 authors:
   - family-names: "Barrera Castañón"
     given-names: "Luis"
     affiliation: "Independent Researcher"
-version: "1.0.0"
-date-released: "2026-01-18"
 license: MIT
 repository-code: "https://github.com/LBCplus/Dark-Sector-Memory-Test"
-url: "https://github.com/LBCplus/Dark-Sector-Memory-Test"
 keywords:
-  - dark matter
-  - dark energy
   - gravitational lensing
   - galaxy clusters
   - cluster mergers
-  - superfluid dark matter
-  - nonlocal gravity
-  - cosmology
-  - astrophysics
-references:
-  - type: article
-    authors:
-      - family-names: Sivakumar
-        given-names: A.
-    title: "Revealing turbulent dark matter via merging of self-gravitating condensates"
-    journal: "Physical Review D"
-    volume: 111
-    pages: "083511"
-    year: 2025
-    doi: "10.1103/PhysRevD.111.083511"
-  - type: article
-    authors:
-      - family-names: Chaudhuri
-        given-names: S.
-    title: "EFT of Non-Markovian U(1)_X Breaking"
-    year: 2025
-    identifiers:
-      - type: other
-        value: "arXiv:2509.22293"
-  - type: article
-    authors:
-      - family-names: Grayson
-        given-names: J.
-    title: "BUFFALO wild wings: A high-precision free-form lens model of MACS J0416.1−2403"
-    journal: "Monthly Notices of the Royal Astronomical Society"
-    volume: 536
-    pages: "2690"
-    year: 2024
-    doi: "10.1093/mnras/stae2123"
+  - image analysis
+  - reproducibility

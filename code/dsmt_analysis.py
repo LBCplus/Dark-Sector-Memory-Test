@@ -1,29 +1,14 @@
 #!/usr/bin/env python3
-"""
-Wake Signatures Analysis Pipeline
-==================================
-Comprehensive toolkit for testing kinematic-history-dependent 
-gravitational signatures in merging galaxy clusters.
+"""DSMT morphology utilities. The standalone demo uses synthetic maps only."""
 
-This module provides:
-1. Data download utilities for MAST Frontier Fields
-2. Convergence map processing
-3. Morphological metric computation
-4. Kinematic parameter handling
-5. Correlation analysis with bootstrap significance testing
-6. Visualization tools
-
-Author: [Your Name]
-Date: January 2026
-"""
+from itertools import permutations
+from math import factorial
 
 import numpy as np
 from scipy import ndimage, stats
 from scipy.fft import fft2, fftshift
-import warnings
 from dataclasses import dataclass
 from typing import Tuple, Optional, Dict, List
-import os
 
 # =============================================================================
 # DATA STRUCTURES
@@ -103,104 +88,7 @@ class MorphologyMetrics:
 # DATA ACCESS UTILITIES
 # =============================================================================
 
-def get_mast_frontier_fields_url(cluster: str, model: str = 'cats') -> str:
-    """
-    Generate URL for Frontier Fields lensing models on MAST.
-    
-    Parameters
-    ----------
-    cluster : str
-        Cluster name: 'macs0416', 'abell2744', 'macs0717', etc.
-    model : str
-        Lens model team: 'cats', 'sharon', 'williams', 'grale', etc.
-    
-    Returns
-    -------
-    str
-        URL to FITS file on MAST
-    """
-    base_url = "https://archive.stsci.edu/pub/hlsp/frontier/lensmodels"
-    
-    cluster_map = {
-        'macs0416': 'macs0416',
-        'macsj0416': 'macs0416',
-        'abell2744': 'abell2744',
-        'a2744': 'abell2744',
-        'macs0717': 'macs0717',
-        'macs1149': 'macs1149',
-        'abells1063': 'abells1063',
-        'abell370': 'abell370'
-    }
-    
-    cluster_id = cluster_map.get(cluster.lower(), cluster.lower())
-    
-    return f"{base_url}/{cluster_id}/{model}/"
-
-
-def list_available_models() -> Dict[str, List[str]]:
-    """Return dictionary of available clusters and their lens model teams."""
-    return {
-        'macs0416': ['cats', 'sharon', 'williams', 'grale', 'keeton', 'glafic'],
-        'abell2744': ['cats', 'sharon', 'williams', 'grale', 'keeton'],
-        'macs0717': ['cats', 'sharon', 'williams', 'grale'],
-        'macs1149': ['cats', 'sharon', 'williams', 'grale'],
-        'abells1063': ['cats', 'sharon', 'williams'],
-        'abell370': ['cats', 'sharon', 'williams']
-    }
-
-
-def download_convergence_map(cluster: str, model: str = 'cats', 
-                            source_redshift: float = 9.0,
-                            output_dir: str = './data') -> str:
-    """
-    Download convergence map from MAST Frontier Fields archive.
-    
-    Parameters
-    ----------
-    cluster : str
-        Cluster name
-    model : str
-        Lens model team
-    source_redshift : float
-        Source redshift for κ map (common: 1.0, 2.0, 4.0, 9.0)
-    output_dir : str
-        Directory to save downloaded file
-    
-    Returns
-    -------
-    str
-        Path to downloaded FITS file
-        
-    Notes
-    -----
-    Requires internet access. Run this on your local machine if 
-    network is restricted in the analysis environment.
-    """
-    import requests
-    
-    os.makedirs(output_dir, exist_ok=True)
-    
-    # Construct filename (MAST naming convention)
-    z_str = f"z{source_redshift:.1f}".replace('.', '')
-    filename = f"hlsp_frontier_{cluster}_{model}_kappa_{z_str}.fits"
-    
-    url = get_mast_frontier_fields_url(cluster, model) + filename
-    output_path = os.path.join(output_dir, filename)
-    
-    print(f"Downloading: {url}")
-    response = requests.get(url, stream=True)
-    
-    if response.status_code == 200:
-        with open(output_path, 'wb') as f:
-            for chunk in response.iter_content(chunk_size=8192):
-                f.write(chunk)
-        print(f"Saved to: {output_path}")
-        return output_path
-    else:
-        raise RuntimeError(f"Download failed: HTTP {response.status_code}")
-
-
-def load_fits_convergence(filepath: str) -> Tuple[np.ndarray, dict]:
+def load_fits_convergence(filepath: str):
     """
     Load convergence map from FITS file.
     
@@ -208,14 +96,16 @@ def load_fits_convergence(filepath: str) -> Tuple[np.ndarray, dict]:
     -------
     data : np.ndarray
         2D convergence map
-    header : dict
-        FITS header as dictionary
+    header : astropy.io.fits.Header
+        Copy of primary header, including WCS
     """
     from astropy.io import fits
     
     with fits.open(filepath) as hdul:
         data = hdul[0].data.astype(np.float64)
-        header = dict(hdul[0].header)
+        header = hdul[0].header.copy()
+        if data.ndim != 2 or not np.isfinite(data).all():
+            raise ValueError("Expected a finite, two-dimensional primary FITS image")
     
     return data, header
 
@@ -266,7 +156,7 @@ def compute_dipole_moment(delta_kappa: np.ndarray,
     Returns
     -------
     d_magnitude : float
-        |d| in arcsec
+        |d| in arcsec³ for an angular pixel scale, before any normalization
     d_x : float
         x-component
     d_y : float
@@ -274,24 +164,18 @@ def compute_dipole_moment(delta_kappa: np.ndarray,
     """
     ny, nx = delta_kappa.shape
     
-    # Coordinate grids centered on image center
-    y_coords, x_coords = np.mgrid[0:ny, 0:nx]
-    x_coords = (x_coords - nx/2) * pixel_scale
-    y_coords = (y_coords - ny/2) * pixel_scale
-    
     if mask is not None:
         delta_kappa = np.where(mask, delta_kappa, 0)
-    
-    # Pixel area
-    dA = pixel_scale**2
-    
-    # Dipole components
-    d_x = np.sum(delta_kappa * x_coords) * dA
-    d_y = np.sum(delta_kappa * y_coords) * dA
-    
-    d_magnitude = np.sqrt(d_x**2 + d_y**2)
-    
-    return d_magnitude, d_x, d_y
+
+    d_x = (np.arange(nx) - nx/2) @ delta_kappa.sum(axis=0) * pixel_scale**3
+    d_y = (np.arange(ny) - ny/2) @ delta_kappa.sum(axis=1) * pixel_scale**3
+    return np.hypot(d_x, d_y), d_x, d_y
+
+
+def edge_weights(size, sigma):
+    """Adjoint first-moment weights for the full reflected Gaussian residual."""
+    x = np.arange(size) - size/2
+    return x - ndimage.gaussian_filter1d(x, sigma, mode="reflect", truncate=4.0)
 
 
 def compute_quadrupole(delta_kappa: np.ndarray,
@@ -408,7 +292,7 @@ def compute_asymmetry(delta_kappa: np.ndarray,
     denominator = 2 * np.sum(np.abs(delta_kappa))
     
     if denominator == 0:
-        return 0.0
+        raise ValueError("Asymmetry is undefined on zero residual support")
     
     return numerator / denominator
 
@@ -557,7 +441,7 @@ def compute_all_metrics(cluster: ClusterData) -> MorphologyMetrics:
 
 def compute_correlations(metrics_list: List[MorphologyMetrics],
                         kinematics_list: List[KinematicParams],
-                        method: str = 'spearman') -> Dict[str, Dict[str, float]]:
+                        method: str = 'spearman') -> Dict[str, Dict[str, Dict[str, float]]]:
     """
     Compute correlations between all metrics and kinematic parameters.
     
@@ -573,13 +457,14 @@ def compute_correlations(metrics_list: List[MorphologyMetrics],
     Returns
     -------
     dict
-        Nested dict: correlations[metric_name][kinematic_name] = (r, p)
+        Nested dict: correlations[metric_name][kinematic_name] = {"r": r, "p": p}
     """
     metric_names = ['dipole_mag', 'quadrupole', 'tail_alignment', 
                     'asymmetry', 'centroid_offset', 'power_total']
     kinematic_names = ['v_infall', 'impact_param', 't_collision', 'viewing_angle']
     
-    # Build arrays
+    if len(metrics_list) != len(kinematics_list):
+        raise ValueError("Pair one metric record per kinematic record")
     metric_arrays = {name: [] for name in metric_names}
     kinematic_arrays = {name: [] for name in kinematic_names}
     
@@ -598,76 +483,62 @@ def compute_correlations(metrics_list: List[MorphologyMetrics],
     for name in kinematic_names:
         kinematic_arrays[name] = np.array(kinematic_arrays[name])
     
-    # Compute correlations
-    corr_func = stats.spearmanr if method == 'spearman' else stats.pearsonr
-    
     correlations = {}
-    for m_name in metric_names:
+    for m_name, x in metric_arrays.items():
         correlations[m_name] = {}
-        for k_name in kinematic_names:
-            r, p = corr_func(metric_arrays[m_name], kinematic_arrays[k_name])
-            correlations[m_name][k_name] = {'r': r, 'p': p}
-    
+        for k_name, y in kinematic_arrays.items():
+            r, p = permutation_correlation(x, y, method)
+            correlations[m_name][k_name] = {"r": r, "p": p}
     return correlations
 
 
-def bootstrap_correlation_test(metric_values: np.ndarray,
-                              kinematic_values: np.ndarray,
-                              n_bootstrap: int = 10000,
-                              method: str = 'spearman') -> Dict[str, float]:
-    """
-    Bootstrap significance test for correlation.
-    
-    Parameters
-    ----------
-    metric_values : np.ndarray
-        Morphological metric values for each cluster
-    kinematic_values : np.ndarray
-        Kinematic parameter values for each cluster
-    n_bootstrap : int
-        Number of bootstrap realizations
-    method : str
-        'spearman' or 'pearson'
-    
-    Returns
-    -------
-    dict
-        'r_observed': observed correlation
-        'p_value': two-tailed p-value from bootstrap
-        'ci_lower': 2.5th percentile of bootstrap distribution
-        'ci_upper': 97.5th percentile
-    """
-    n = len(metric_values)
-    corr_func = stats.spearmanr if method == 'spearman' else stats.pearsonr
-    
-    # Observed correlation
-    r_obs, _ = corr_func(metric_values, kinematic_values)
-    
-    # Bootstrap under null (shuffle kinematic values)
-    r_null = np.zeros(n_bootstrap)
-    for i in range(n_bootstrap):
-        shuffled = np.random.permutation(kinematic_values)
-        r_null[i], _ = corr_func(metric_values, shuffled)
-    
-    # Two-tailed p-value
-    p_value = np.mean(np.abs(r_null) >= np.abs(r_obs))
-    
-    # Bootstrap confidence interval (resample pairs)
-    r_boot = np.zeros(n_bootstrap)
-    for i in range(n_bootstrap):
-        idx = np.random.choice(n, size=n, replace=True)
-        r_boot[i], _ = corr_func(metric_values[idx], kinematic_values[idx])
-    
-    ci_lower = np.percentile(r_boot, 2.5)
-    ci_upper = np.percentile(r_boot, 97.5)
-    
-    return {
-        'r_observed': r_obs,
-        'p_value': p_value,
-        'ci_lower': ci_lower,
-        'ci_upper': ci_upper,
-        'null_distribution': r_null
-    }
+def permutation_correlation(x, y, method="spearman", draws=10000, seed=0):
+    """Two-sided label permutation, exhaustive through N=8, including ties."""
+    x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    if x.ndim != 1 or x.shape != y.shape or len(x) < 2:
+        raise ValueError("Expected at least two paired observations")
+    if not np.isfinite([x, y]).all() or np.ptp(x) == 0 or np.ptp(y) == 0:
+        raise ValueError("Correlation requires finite, nonconstant samples")
+    if method == "spearman":
+        x, y = stats.rankdata(x), stats.rankdata(y)
+    elif method != "pearson":
+        raise ValueError("Unknown correlation method")
+    x, y = x - x.mean(), y - y.mean()
+    x, y = x / np.linalg.norm(x), y / np.linalg.norm(y)
+    observed = np.clip(x @ y, -1.0, 1.0)
+    threshold = abs(observed) - 1e-12
+    if len(x) <= 8:
+        hits = sum(abs(x @ perm) >= threshold for perm in permutations(y))
+        return observed, hits / factorial(len(x))
+    if draws < 1:
+        raise ValueError("Expected a positive number of draws")
+    rng = np.random.default_rng(seed)
+    hits = sum(abs(x @ rng.permutation(y)) >= threshold for _ in range(draws))
+    return observed, (hits + 1) / (draws + 1)
+
+
+def bootstrap_correlation_test(metric_values, kinematic_values, n_bootstrap=10000,
+                               method="spearman", seed=0):
+    """Separate permutation p from an exploratory paired bootstrap interval."""
+    if n_bootstrap < 1:
+        raise ValueError("Expected a positive number of draws")
+    x, y = np.asarray(metric_values), np.asarray(kinematic_values)
+    r, p = permutation_correlation(x, y, method, n_bootstrap, seed)
+    result = dict(r_observed=r, p_value=p, ci_lower=None, ci_upper=None,
+                  valid_bootstraps=0)
+    if len(x) <= 8:
+        return result
+    rng = np.random.default_rng(seed)
+    corr = stats.spearmanr if method == "spearman" else stats.pearsonr
+    values = []
+    for _ in range(n_bootstrap):
+        idx = rng.integers(len(x), size=len(x))
+        if np.ptp(x[idx]) and np.ptp(y[idx]):
+            values.append(corr(x[idx], y[idx])[0])
+    result["valid_bootstraps"] = len(values)
+    if len(values) == n_bootstrap:
+        result["ci_lower"], result["ci_upper"] = np.percentile(values, [2.5, 97.5])
+    return result
 
 
 def benjamini_hochberg_correction(p_values: List[float], 
@@ -994,18 +865,18 @@ def run_demonstration():
     Run complete demonstration of the analysis pipeline.
     """
     print("=" * 60)
-    print("WAKE SIGNATURES ANALYSIS PIPELINE - DEMONSTRATION")
+    print("SYNTHETIC DEMONSTRATION ONLY • injected signal")
     print("=" * 60)
     
     # Generate synthetic pilot sample
     print("\n1. Generating synthetic cluster sample...")
     
     cluster_configs = [
-        ("MACSJ0416", 2200, 42),
-        ("Abell2146", 1800, 43),
-        ("JKCS041", 2800, 44),
-        ("Abell2744", 2500, 45),
-        ("RXJ2129", 1500, 46),
+        ("Synthetic 1", 2200, 42),
+        ("Synthetic 2", 1800, 43),
+        ("Synthetic 3", 2800, 44),
+        ("Synthetic 4", 2500, 45),
+        ("Synthetic 5", 1500, 46),
     ]
     
     clusters = []
@@ -1040,28 +911,15 @@ def run_demonstration():
         p = correlations[metric]['v_infall']['p']
         print(f"   {metric:20s}: r = {r:+.3f}, p = {p:.4f}")
     
-    # Bootstrap test for primary metric
-    print("\n4. Bootstrap significance testing...")
-    
-    dipole_values = np.array([m.dipole_magnitude for m in metrics_list])
-    v_values = np.array([k.v_infall for k in kinematics])
-    
-    boot_result = bootstrap_correlation_test(dipole_values, v_values, n_bootstrap=5000)
-    
-    print(f"   Dipole vs v_infall:")
-    print(f"   Observed r = {boot_result['r_observed']:.3f}")
-    print(f"   Bootstrap p-value = {boot_result['p_value']:.4f}")
-    print(f"   95% CI: [{boot_result['ci_lower']:.3f}, {boot_result['ci_upper']:.3f}]")
-    
     # Power analysis
-    print("\n5. Power analysis...")
+    print("\n4. Fisher approximation for Pearson correlation only...")
     for n in [5, 10, 15, 25, 30]:
         p70 = power_analysis(0.7, n)
         p50 = power_analysis(0.5, n)
         print(f"   N={n:2d}: power(r=0.7) = {p70:.2f}, power(r=0.5) = {p50:.2f}")
     
     # FDR correction
-    print("\n6. Multiple comparison correction (Benjamini-Hochberg)...")
+    print("\n5. Multiple comparison correction (Benjamini-Hochberg)...")
     p_values = [correlations[m]['v_infall']['p'] for m in 
                 ['dipole_mag', 'quadrupole', 'tail_alignment', 'asymmetry', 
                  'centroid_offset', 'power_total']]
