@@ -112,7 +112,7 @@ function report(i,moving) {
     pair(t=>moving?"Moving window…":'A = <em>'+cluster[t].scores[i].toFixed(4)+'</em> · Rank '+(1+ranks(i,t).indexOf(cluster))+'/6');
     legend("180° mismatch · asinh","5.1");
     const rho=data.rho[i].toFixed(3);
-    panel("Rank agreement","ρ = "+rho,(moving?"Last position · ":"")+chapter.steps[i]+" · six clusters",rankPlot(i),
+    panel("Spearman rank agreement","ρ = "+rho,(moving?"Last position · ":"")+chapter.steps[i]+" · six clusters",rankPlot(i),
       "Rank 1 has the highest asymmetry. The highlighted line follows <strong>"+cluster.name+"</strong> across both teams.");
   }else if(key==="boundary"){
     const [,name,detail,explanation,max]=boundaryStages[i];
