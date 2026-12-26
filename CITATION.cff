@@ -1,12 +1,15 @@
 cff-version: 1.2.0
-message: "Please cite the DSMT software and credit the archived lens models separately."
+message: "Cite this software release and credit the Frontier Fields lens products separately."
 type: software
-title: "Dark Sector Memory Test: Boundary and centering effects in cluster lensing maps"
+title: "Dark Sector Memory Test: Boundary effects, reconstruction dependence and rotational asymmetry in six gravitational lensing clusters"
+version: "2.0.0"
+date-released: "2026-12-25"
 abstract: >-
-  An exploratory methods study using paired Hubble Frontier Fields reconstructions
-  of three galaxy clusters. The software evaluates the boundary dependence of a
-  signed residual moment and the sensitivity of rotational asymmetry to the
-  measurement center, aperture and reconstruction.
+  A methods study of centered Gaussian subtraction and rotational asymmetry in
+  all six Hubble Frontier Fields clusters. Thirteen CATS and Diego lens models
+  support a boundary identity check, paired sky measurements and a sensitivity
+  analysis of centering and aperture choice. The code reproduces the paper's
+  numerical tables and figures from verified public FITS files.
 authors:
   - family-names: "Barrera Castañón"
     given-names: "Luis"
@@ -16,6 +19,7 @@ repository-code: "https://github.com/LBCplus/Dark-Sector-Memory-Test"
 keywords:
   - gravitational lensing
   - galaxy clusters
-  - cluster mergers
+  - Hubble Frontier Fields
+  - rotational asymmetry
   - image analysis
   - reproducibility

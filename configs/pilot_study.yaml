@@ -1,4 +1,4 @@
-study: DSMT exploratory reanalysis
+study: DSMT Frontier Fields methods study
 amended: "2026-12-25"
 native_sigma_pixels: 40
 grid:
@@ -52,3 +52,39 @@ maps:
     role: alternate
     bytes: 16007040
     sha256: 129530496d464c6d582801b0c9f56d079bee11ef940ce7aa770b1567ac7a8e94
+  - cluster: macs0717
+    team: cats
+    version: v4
+    role: primary
+    bytes: 4006080
+    sha256: cd83640f8ecb4aad37705ea602b17135bf26668ab423bb6048528180997c0773
+  - cluster: macs0717
+    team: diego
+    version: v4.1
+    role: primary
+    bytes: 1056960
+    sha256: e3304e045a04639df725351bdfd12aec2dc530bc2b863b52e3631f927d10e69f
+  - cluster: macs1149
+    team: cats
+    version: v4
+    role: primary
+    bytes: 4006080
+    sha256: df71000fb40c35a47776b7f53223ec22b321eed4df7b043f82fc71c32d446bf3
+  - cluster: macs1149
+    team: diego
+    version: v4.1
+    role: primary
+    bytes: 1056960
+    sha256: e1a6e349b2cd045e275afa2a8dd5ce566bf507be5fe6afc465f152054dc0e851
+  - cluster: abells1063
+    team: cats
+    version: v4
+    role: primary
+    bytes: 9005760
+    sha256: e9a6d166f7e39ab8fcad0481ce94a606b788d843c8c0a07d8f51a9ebf96a3789
+  - cluster: abells1063
+    team: diego
+    version: v4.1
+    role: primary
+    bytes: 1056960
+    sha256: dfadd6f3ec9e55de9b022269b46e9f8664fc2ac5b1a7d4e2823c898fcaeac0e6

@@ -1,22 +1,26 @@
 # Dark Sector Memory Test
 
-**Can the history of a galaxy cluster merger help predict the lensing map we see today?**
+**Boundary effects, reconstruction dependence and rotational asymmetry in six gravitational lensing clusters**
 
-DSMT studies that question by checking how measurements of cluster structure respond to the way a map is reconstructed and filtered. The current methods study uses three Hubble Frontier Fields clusters. It shows that the map boundary controls the original dipole and that the chosen center can change the asymmetry ranking. Whether merger history adds predictive information beyond standard structure formation remains open.
+[Luis Barrera Castañón](CITATION.cff) · Independent Researcher · Methods preprint · v2.0.0 · 25 December 2026
 
-[Read the manuscript](paper/dsmt_paper_draft.md) · [Methods](docs/methodology.md) · [Amended analysis plan](docs/statistical_analysis_plan.md) · [GEFE calculation](docs/gefe_predictions.md)
+[Read the PDF](paper/DSMT-six-clusters-v2.0.0.pdf) · [Manuscript](paper/dsmt_paper.md) · [Reference tables](paper/tables/) · [Methods](docs/methodology.md) · [Analysis plan](docs/statistical_analysis_plan.md)
 
-## What changed on 25 December 2026
+## What can a lensing map tell us about a cluster’s past?
 
-- **The original dipole depends on the map boundary.** After centered Gaussian subtraction, an isolated interior feature can give zero signed first moment. We retire this statistic as a primary indicator of a wake.
-- **The center can change the result.** At the reference centers, both CATS and Diego give the same asymmetry ranking in three square windows. Moving the 150″ window by 3″ in any of four tested directions exchanges the top two CATS clusters. The map reconstructions and windows reuse the same three objects.
-- **The pilot is exploratory.** The archived numerical table could not be reproduced from the named public maps with the stated filter. The pilot establishes neither a velocity trend nor a detection or exclusion of new physics. Abell 2146 stays outside this analysis.
+Before interpreting a residual as a merger wake, we checked how much the measurement depends on where the image ends and where the observer puts the center. The analysis uses **13 public convergence maps covering all six Hubble Frontier Fields clusters**. Two teams supply the primary maps. A second CATS reconstruction of Abell 2744 checks version dependence.
 
-![Rotational asymmetry of three clusters by window, reconstruction and center](paper/figures/fig_map_checks.png)
+- **The map boundary controls the original signed moment.** Subtracting a centered Gaussian blur cancels the first moment of an isolated interior feature. The finite-grid identity is verified on all 13 common sky grids.
+- **The rotation center changes the comparison.** In a centered 150″ square the two teams’ rankings have a Spearman correlation of 0.943. Moving each window and its rotation center 3″ gives correlations from 0.371 to 0.829 across four directions.
+- **Rank agreement and score agreement differ.** In the 180″ square, rankings agree exactly while the median absolute difference in asymmetry is 0.05002.
 
-## Reproduce the study
+![Scores for six clusters and the effect of centering on rank agreement](paper/figures/fig_six_clusters.png)
 
-Run from the repository root. The reference environment used Python 3.14.3. The requirements file pins the five direct scientific and configuration dependencies.
+Gray segments span the correlations obtained by omitting one cluster at a time. The seven settings reuse the same six clusters. These are exploratory measurement checks. The study establishes neither a physical wake nor a dark-sector detection or limit. Abell 2146 remains outside the analysis.
+
+## Reproduce the paper
+
+From the repository root, use Python 3.14 and the pinned scientific packages. The reference run used Python 3.14.3.
 
 ```bash
 python3 -m venv .venv
@@ -25,29 +29,33 @@ python -m pip install -r requirements.txt
 python -m unittest discover -s code -v
 python code/download_and_analyze.py --summary
 python code/download_and_analyze.py --download --analyze
-python code/make_theory_predictions.py
 ```
 
-The download reads seven public FITS files from MAST (about 75 MB total), verifies byte counts and SHA-256 hashes, and leaves existing data in place. For offline use, pass `--analyze --data-dir /path/to/maps` with the exact files from [the manifest](configs/pilot_study.yaml). A different or incomplete file stops the run. The command uses the native convergence products without a source-redshift switch.
-
-Both programs write to `results/` unless given `--output-dir`. Reruns replace their named outputs. The figure scripts leave the manuscript figures untouched.
+The [manifest](configs/pilot_study.yaml) specifies 13 uncompressed FITS files (95,385,600 bytes in total). The program verifies file size and SHA-256 before analysis and refuses to overwrite a mismatched file. With local copies, use `--analyze --data-dir /path/to/maps`. Outputs go to `results/` unless `--output-dir` is set. Rerunning replaces the named outputs there. Raw FITS files are distributed by MAST.
 
 | Output | Contents |
 | --- | --- |
-| `inputs.csv` | Seven verified products, archive URLs, versions, sizes and hashes |
-| `native.csv` | Three full CATS maps and the alternate Abell 2744 version |
-| `matched.csv` | Eighteen centered windows on paired sky grids |
-| `shifted.csv` | Twenty-four additional measurements with displaced centers |
-| `legacy_ranks.csv` | Six descriptive rank checks against the historical velocity labels |
-| `gefe.csv` | Nine mass energies and three illustrative input choices |
-| `fig_map_checks.png`, `fig_gefe_sensitivity.png` | Figures for the methods study and the arithmetic audit |
+| `inputs.csv` | Verified products, archive URLs, release versions, sizes and hashes |
+| [native.csv](paper/tables/native.csv) | Native-grid checks for seven CATS maps |
+| [boundaries.csv](paper/tables/boundaries.csv) | Signed moments and errors on 13 aligned fields |
+| [measurements.csv](paper/tables/measurements.csv) | 91 centered and displaced measurements including the alternate map |
+| [pairs.csv](paper/tables/pairs.csv) | 42 primary CATS–Diego pairs |
+| [sensitivity.csv](paper/tables/sensitivity.csv) | Seven rank correlations, median absolute differences and omission ranges |
+| [legacy_ranks.csv](paper/tables/legacy_ranks.csv) | Historical three-cluster velocity labels only |
+| [Boundary response](paper/figures/fig_boundary_response.png) and [six-cluster comparison](paper/figures/fig_six_clusters.png) | Figures 1 and 2 |
 
-The manifest replaces the duplicate configuration and the old redshift-specific download helpers. Use `code/download_and_analyze.py` for public data. The standalone `code/dsmt_analysis.py` demonstration generates synthetic maps with an injected signal. Its output is separate from all observations.
+Floating-point roundoff can differ across platforms. The [protocol](docs/methodology.md) specifies image coordinates, thresholds and units. The prior `matched.csv` and `shifted.csv` now share one table, `measurements.csv`. Select zero offsets for centered windows and filter on `role=primary` for the cross-team analysis.
 
-## Data, history and credit
+## Scope and history
 
-This work uses the [Hubble Frontier Fields lens models at MAST](https://archive.stsci.edu/prepds/frontier/lensmodels/), contributed by the CATS and Diego lens-model teams. Follow the archive's acknowledgments and team citation guidance when reusing these data. FITS files are excluded from this repository.
+The [three-cluster correction](https://github.com/LBCplus/Dark-Sector-Memory-Test/blob/c9ac4b4df9604243e900f54342bc3b98289c771d/paper/dsmt_paper_draft.md) and [April snapshot](https://github.com/LBCplus/Dark-Sector-Memory-Test/tree/9bdf1ea9251781a3826d07b4807d1109453f0526) preserve earlier findings. The January table could not be reproduced as written. The two figures linked in the output table above are the figures for this paper. Other PNGs are from historical or separate analyses.
 
-The [April 2026 snapshot](https://github.com/LBCplus/Dark-Sector-Memory-Test/tree/9bdf1ea9251781a3826d07b4807d1109453f0526) preserves the January pilot, its figures and the first GEFE companion note. Other PNGs in `paper/figures/` predate this revision and are historical. Only the two figures listed above describe the current analysis.
+The [GEFE arithmetic audit](docs/gefe_predictions.md) is a separate sensitivity exercise. Run `python code/make_theory_predictions.py` to reproduce it. The standalone `code/dsmt_analysis.py` demonstration uses synthetic inputs.
 
-Luis Barrera Castañón · [Citation metadata](CITATION.cff) · [Software license](LICENSE)
+## Citation and data credits
+
+Use [CITATION.cff](CITATION.cff) for the software. Cite the [MAST archive and applicable Frontier Fields teams](https://archive.stsci.edu/prepds/frontier/lensmodels/) separately. See the [paper’s references](paper/dsmt_paper.md#references) for the lensing analyses.
+
+We used the CATS (PIs Natarajan and Kneib) and Diego models obtained from the Mikulski Archive for Space Telescopes (MAST). We acknowledge the wider Frontier Fields modeling effort, including Bradač, Merten and Zitrin, Sharon, Williams, Keeton, Bernstein and the GLAFIC group. The Hubble Space Telescope Frontier Fields program at the Space Telescope Science Institute (STScI) provided part of the funding for lens modeling. The Association of Universities for Research in Astronomy, Inc. operates STScI for NASA under contract NAS 5-26555. The archive lists team credits and the contributing observations.
+
+© 2026 Luis Barrera Castañón · [MIT license](LICENSE) · Preprint, not peer reviewed.

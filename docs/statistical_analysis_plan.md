@@ -2,15 +2,19 @@
 
 ## Amendment dated 25 December 2026
 
-**Status.** This amendment follows inspection of the three pilot clusters. The pilot, the geometry split, the matched-grid comparisons and the centering checks are exploratory. We have used no Abell 2146 outcome in this analysis. A future confirmatory test requires a separate, dated protocol frozen before examining new outcomes.
+**Status.** Version 2.0.0 extends the exploratory methods comparison to all six Frontier Fields systems after inspection of the three pilot clusters. The pilot, the geometry split, the matched-grid comparisons and the centering checks are exploratory. We have used no Abell 2146 outcome in this analysis. A future confirmatory test requires a separate, dated protocol frozen before examining new outcomes.
 
 The [original plan](https://github.com/LBCplus/Dark-Sector-Memory-Test/blob/84732bbeedd3e7faaa674030499d6b850e2c8e46/docs/statistical_analysis_plan.md) and [April v1.1 plan](https://github.com/LBCplus/Dark-Sector-Memory-Test/blob/9bdf1ea9251781a3826d07b4807d1109453f0526/docs/statistical_analysis_plan.md) preserve the historical hypotheses, six metric tests, thresholds and model-selection proposals. This amendment supersedes their use for inference. It leaves those records available for audit.
 
 ## 1. What the pilot can answer
 
-The unit is one cluster merger system. The three systems provide three units. Two reconstruction teams, alternative versions, nested windows and center offsets are repeated analyses. We report all such comparisons, including rank reversals. We make no selection based on which choice best matches a velocity ranking.
+The unit is a physical cluster. Six systems enter the cross-team comparison. Only the original three enter the historical velocity-label calculation. Two reconstruction teams, alternative versions, nested windows and center offsets are repeated analyses. We report all such comparisons, including rank reversals. We make no selection based on which choice best matches a velocity ranking.
 
 The primary result of this methods study is the full-frame first-moment cancellation and its finite-grid check. Rotational asymmetry and RMS describe sensitivity to reconstruction and measurement choices. See the [protocol](methodology.md). No hypothesis about a physical wake is tested with these data.
+
+### Six-cluster descriptive comparison
+
+The [measurement protocol](methodology.md) specifies all three centered widths and the four axial shifts. We show all results in the [sensitivity table](../paper/tables/sensitivity.csv), including the full six-system rank comparison and the range when omitting one cluster. Small samples, nested fields and shared constraints limit population inference. No significance threshold or selection rule was applied to these measurements. The following permutation calculation concerns only the original pilot.
 
 ## 2. Small-sample arithmetic
 

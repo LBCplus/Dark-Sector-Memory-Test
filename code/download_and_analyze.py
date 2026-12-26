@@ -13,12 +13,17 @@ import yaml
 from astropy.io import fits
 from astropy.wcs import WCS
 from scipy.ndimage import gaussian_filter, map_coordinates
+from scipy.stats import spearmanr
 
 from dsmt_analysis import (compute_asymmetry, compute_dipole_moment, edge_weights,
                            load_fits_convergence, permutation_correlation)
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "configs" / "pilot_study.yaml"
+CLUSTERS = {
+    "abell2744": "Abell 2744", "abell370": "Abell 370", "abells1063": "Abell S1063",
+    "macs0416": "MACS J0416", "macs0717": "MACS J0717", "macs1149": "MACS J1149",
+}
 ARCHIVE = "https://archive.stsci.edu/pub/hlsp/frontier"
 
 
@@ -32,10 +37,14 @@ def manifest(config):
     if len({row["filename"] for row in rows}) != len(rows):
         raise ValueError("Duplicate map in manifest")
     pairs = [(r["cluster"], r["team"]) for r in rows if r["role"] == "primary"]
-    expected = {(c, t) for c in ("macs0416", "abell2744", "abell370")
-                for t in ("cats", "diego")}
+    expected = {(c, t) for c in CLUSTERS for t in ("cats", "diego")}
     if set(pairs) != expected or len(pairs) != len(expected):
         raise ValueError("Expected one primary reconstruction per team and cluster")
+    alternates = [(r["cluster"], r["team"], r["version"]) for r in rows
+                  if r["role"] != "primary"]
+    if (alternates != [("abell2744", "cats", "v4")] or
+            any(r["role"] not in {"primary", "alternate"} for r in rows)):
+        raise ValueError("Expected the Abell 2744 CATS v4 version check")
     return rows
 
 
@@ -76,17 +85,27 @@ def native(image, header, sigma):
     if image.shape != (size, size) or not np.isclose(abs(header["CDELT2"])*3600, step):
         raise ValueError("The native diagnostic assumes a square CATS grid")
     r = residual(image, sigma)
-    magnitude, dx, dy = compute_dipole_moment(r)
-    weights = edge_weights(size, sigma)
-    rim = int(4*sigma + 0.5)
-    interior = np.max(np.abs(weights[rim:-rim]))
-    edge = [weights @ image.sum(axis=i) for i in (0, 1)]
-    if interior > 1e-9 or not np.allclose([dx, dy], edge, rtol=2e-9, atol=1e-6):
-        raise ArithmeticError("Reflected first-moment identity failed")
+    check = boundary_check(image, r, sigma)
+    magnitude = np.hypot(check["dx"], check["dy"])
     return dict(side_px=size, step_arcsec=step, sigma_px=sigma,
                 sigma_arcsec=sigma * step, d_pixel_per_n=magnitude / image.size,
-                d_arcsec_cubed=magnitude * step**3, max_interior_weight=interior,
-                **scores(r))
+                d_arcsec_cubed=magnitude * step**3, **check, **scores(r))
+
+
+def boundary_check(image, r, sigma):
+    """Check the reflected-filter identity on the entire, unmasked grid."""
+    size = len(image)
+    rim = int(4*sigma + 0.5)
+    if image.shape != (size, size) or not 0 < 2*rim < size:
+        raise ValueError("A square grid with nonempty interior is required")
+    _, dx, dy = compute_dipole_moment(r)
+    weights = edge_weights(size, sigma)
+    interior = np.max(np.abs(weights[rim:-rim]))
+    edge = [weights @ image.sum(axis=i) for i in (0, 1)]
+    error = np.max(np.abs(np.array([dx, dy]) - edge))
+    if interior > 1e-9 or error > 1e-6:
+        raise ArithmeticError("Reflected first-moment identity failed")
+    return dict(dx=dx, dy=dy, max_interior_weight=interior, max_component_error=error)
 
 
 def pixels(arcsec, step):
@@ -143,73 +162,144 @@ def write_table(folder, name, rows):
         writer.writerows(rows)
 
 
+def paired_scores(measurements):
+    """Pair by sky setting and cluster, with a single primary map per team."""
+    groups = {}
+    for r in measurements:
+        if r["role"] != "primary":
+            continue
+        key = (r["window_arcsec"], r["dx_arcsec"], r["dy_arcsec"])
+        pair = groups.setdefault(key, {}).setdefault(r["cluster"], {})
+        if r["team"] in pair:
+            raise ValueError("Repeated primary measurement")
+        pair[r["team"]] = r["asymmetry"]
+
+    pairs, summary = [], []
+    for (width, dx, dy), objects in sorted(groups.items()):
+        if set(objects) != set(CLUSTERS) or any(set(p) != {"cats", "diego"} for p in objects.values()):
+            raise ValueError("Unpaired cluster or reconstruction")
+        setting = dict(window_arcsec=width, dx_arcsec=dx, dy_arcsec=dy)
+        values = []
+        for name in CLUSTERS:
+            cats, diego = objects[name]["cats"], objects[name]["diego"]
+            pairs.append(dict(setting, cluster=name, cats=cats, diego=diego,
+                              abs_difference=abs(cats - diego)))
+            values.append((cats, diego))
+        a, b = np.array(values).T
+        omissions = [spearmanr(np.delete(a, i), np.delete(b, i)).statistic
+                     for i in range(len(a))]
+        summary.append(dict(setting, n_clusters=len(a), rho=spearmanr(a, b).statistic,
+                            median_abs_difference=np.median(abs(a - b)),
+                            omit_one_min=min(omissions), omit_one_max=max(omissions)))
+    return pairs, summary
+
+
 def analyze(rows, paths, config, out):
     grid = config["grid"]
     references = {r["cluster"]: fits.getheader(paths[r["filename"]])
                   for r in rows if r["team"] == "diego" and r["role"] == "primary"}
-    native_rows, matched, shifted = [], [], []
+    native_rows, edges, measurements = [], [], []
+    sigma = grid["sigma_arcsec"] / grid["step_arcsec"]
     for row in rows:
         info = {k: row[k] for k in ("cluster", "team", "version", "role")}
         image, header = load_fits_convergence(paths[row["filename"]])
         if row["team"] == "cats":
             native_rows.append(dict(info, **native(image, header, config["native_sigma_pixels"])))
-        if row["role"] == "primary":
-            ref = references[row["cluster"]]
-            field = sample_sky(image, header, sky_grid(ref, grid))
-            r = residual(field, grid["sigma_arcsec"] / grid["step_arcsec"])
-            for measurement in windows(r, grid):
-                target = shifted if measurement["dx_arcsec"] or measurement["dy_arcsec"] else matched
-                target.append(dict(info, center_ra_deg=ref["CRVAL1"],
-                                   center_dec_deg=ref["CRVAL2"], **measurement))
+        ref = references[row["cluster"]]
+        field = sample_sky(image, header, sky_grid(ref, grid))
+        r = residual(field, sigma)
+        edges.append(dict(info, **boundary_check(field, r, sigma)))
+        for measurement in windows(r, grid):
+            measurements.append(dict(info, center_ra_deg=ref["CRVAL1"],
+                                     center_dec_deg=ref["CRVAL2"], **measurement))
         del image
 
+    pairs, summary = paired_scores(measurements)
     ranks = []
     for team in ("cats", "diego"):
         for width in grid["windows_arcsec"]:
-            subset = {r["cluster"]: r["asymmetry"] for r in matched
-                      if r["team"] == team and r["window_arcsec"] == width}
+            subset = {r["cluster"]: r[team] for r in pairs
+                      if r["window_arcsec"] == width and r["dx_arcsec"] == r["dy_arcsec"] == 0}
             ordered = ["macs0416", "abell2744", "abell370"]
             rho, p = permutation_correlation([1600, 2000, 3000], [subset[c] for c in ordered])
-            ranks.append(dict(team=team, window_arcsec=width, n_clusters=len(subset),
+            ranks.append(dict(team=team, window_arcsec=width, n_clusters=len(ordered),
                               rho_legacy_labels=rho, exact_two_sided_p=p))
     out.mkdir(parents=True, exist_ok=True)
-    for name, data in (("inputs", rows), ("native", native_rows), ("matched", matched),
-                       ("shifted", shifted), ("legacy_ranks", ranks)):
+    for name, data in (("inputs", rows), ("native", native_rows), ("boundaries", edges),
+                       ("measurements", measurements), ("pairs", pairs), ("sensitivity", summary),
+                       ("legacy_ranks", ranks)):
         write_table(out, name, data)
         print(f"{name}.csv  {len(data)} rows")
-    draw_checks(matched, shifted, grid, out)
+    draw_checks(pairs, summary, grid, out)
 
 
-def draw_checks(matched, shifted, grid, out):
+def draw_checks(pairs, summary, grid, out):
     import matplotlib.pyplot as plt
 
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4.7), sharey=True)
+    ink, teal, rust, grey = "#173348", "#00766e", "#aa4b24", "#506777"
     width = grid["centering_window_arcsec"]
-    clusters = [("abell2744", "Abell 2744", "#884096", "o"),
-                ("abell370", "Abell 370", "#087972", "s"),
-                ("macs0416", "MACS J0416", "#215399", "^")]
-    for ax, team, title in zip(axes, ("cats", "diego"), ("CATS", "Diego")):
-        for cluster, label, color, mark in clusters:
-            def select(rows):
-                return [r for r in rows if r["team"] == team and r["cluster"] == cluster]
-            center = select(matched)
-            ax.plot([r["window_arcsec"] for r in center], [r["asymmetry"] for r in center],
-                    color=color, marker=mark, ms=7, lw=2, label=label)
-            offsets = select(shifted)
-            ax.scatter([width] * len(offsets), [r["asymmetry"] for r in offsets],
-                       color=color, marker="_", s=165, zorder=3)
-        ax.set(title=title, xticks=grid["windows_arcsec"], xlabel="Square width (arcsec)")
-        ax.grid(axis="y", alpha=0.2)
-        ax.spines[["top", "right"]].set_visible(False)
-        ax.margins(x=0.13, y=0.12)
-    axes[0].set_ylabel("Rotational asymmetry")
-    fig.suptitle("One sky grid per cluster, two lens reconstructions", weight="bold", y=.96)
-    fig.legend(*axes[0].get_legend_handles_labels(), loc="upper center", ncol=3,
-               frameon=False, bbox_to_anchor=(.5, .89))
-    fig.subplots_adjust(top=.72, left=.09, right=.97, bottom=.23, wspace=.13)
-    fig.text(.5, .045, f"Short bars show four {grid['shift_arcsec']}″ shifts of the {width}″ window. "
-             "They indicate sensitivity to centering.", ha="center", color="#3b465a")
-    fig.savefig(out / "fig_map_checks.png", dpi=160)
+    center = [r for r in pairs if r["window_arcsec"] == width and r["dx_arcsec"] == r["dy_arcsec"] == 0]
+    center.sort(key=lambda v: v["cats"], reverse=True)
+    settings = [r for r in summary if not (r["dx_arcsec"] or r["dy_arcsec"])]
+    settings += sorted((r for r in summary if r["dx_arcsec"] or r["dy_arcsec"]),
+                       key=lambda r: (not r["dx_arcsec"], -r["dx_arcsec"], -r["dy_arcsec"]))
+
+    def style(ax, title):
+        ax.set_title(title, loc="left", color=ink, fontsize=12, pad=16, weight="bold")
+        ax.spines[:].set_visible(False)
+        ax.tick_params(axis="both", colors=ink, length=0, pad=7, labelsize=10)
+        ax.grid(axis="x", color="#dce4e8", linewidth=.75)
+        ax.set_axisbelow(True)
+        ax.xaxis.label.set_color(grey)
+
+    fig, (a, b) = plt.subplots(1, 2, figsize=(11.4, 4.55))
+    fig.subplots_adjust(left=.128, right=.964, bottom=.17, top=.82, wspace=.56)
+    style(a, f"A    Asymmetry at the {width}″ reference window")
+    for j, v in enumerate(center):
+        a.plot([v["cats"], v["diego"]], [j-.085, j+.085], lw=1.7, color="#9eb1bd")
+    for key, name, dy, color, marker in [("cats", "CATS", -.085, teal, "o"),
+                                         ("diego", "Diego", .085, rust, "s")]:
+        a.scatter([v[key] for v in center], np.arange(len(center))+dy, label=name,
+                  color=color, marker=marker, s=48, zorder=3)
+    a.set_yticks(range(len(center)), [CLUSTERS[v["cluster"]] for v in center])
+    a.set(xlim=(.26, .82), ylim=(len(center)-.17, -.63), xlabel="Rotational asymmetry  A")
+    a.legend(frameon=False, ncol=2, loc="lower right", fontsize=9, handletextpad=.3)
+    style(b, "B    Rank agreement between teams")
+    labels = []
+    for j, r in enumerate(settings):
+        dx, dy = r["dx_arcsec"], r["dy_arcsec"]
+        name = f'{r["window_arcsec"]}″'
+        if dx or dy:
+            name += f'   {dx or dy:+g}″ {"x" if dx else "y"}'
+        labels.append(name)
+        b.plot([r["omit_one_min"], r["omit_one_max"]], [j, j],
+               color="#b0bfca", lw=4, solid_capstyle="round")
+        b.scatter(r["rho"], j, s=47, marker="D" if j<3 else "o", color=ink if j<3 else teal, zorder=3)
+        b.text(1.05, j, f'{r["rho"]:.3f}', va="center", color=ink, size=9)
+    b.axhline(2.5, color="#dce4e8", lw=1)
+    b.set_yticks(range(len(settings)), labels)
+    b.set(xlim=(-.17, 1.24), ylim=(len(settings)-.4, -.6),
+          xticks=[-.1, 0, .25, .5, .75, 1], xlabel="Spearman rank correlation  ρ")
+    b.set_xticklabels(["−.1", "0", ".25", ".50", ".75", "1"])
+    fig.savefig(out / "fig_six_clusters.png", dpi=200)
+    plt.close(fig)
+
+    fig, ax = plt.subplots(figsize=(10, 3.25))
+    fig.subplots_adjust(left=.09, right=.97, bottom=.23, top=.83)
+    n = pixels(grid["side_arcsec"], grid["step_arcsec"])
+    sigma = grid["sigma_arcsec"] / grid["step_arcsec"]
+    radius = int(4*sigma+.5)
+    style(ax, "First-moment response to a unit pixel at each column")
+    ax.axvspan(-.5, radius-.5, color="#f8eee6")
+    ax.axvspan(n-radius-.5, n-.5, color="#f8eee6")
+    ax.axhline(0, color=grey, lw=.6)
+    ax.plot(edge_weights(n, sigma), lw=2.8, color=teal)
+    for x, label in [(radius/2, "Boundary"), (n/2, "Zero interior weight"),
+                     (n-1-radius/2, "Boundary")]:
+        ax.text(x, 10, label, ha="center", color=ink, fontsize=11)
+    ax.set(xlim=(-.5, n-.5), ylim=(-18, 18), xlabel="Column index", ylabel="Weight (pixels)",
+           xticks=[0, radius, n-radius, n-1])
+    fig.savefig(out / "fig_boundary_response.png", dpi=200)
     plt.close(fig)
 
 

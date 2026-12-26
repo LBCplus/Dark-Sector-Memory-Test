@@ -10,7 +10,7 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 from download_and_analyze import (CONFIG, manifest, native, obtain, residual, sample_sky,
-                                  sky_grid, windows)
+                                  sky_grid, windows, paired_scores, CLUSTERS)
 from dsmt_analysis import (bootstrap_correlation_test, compute_asymmetry,
                            compute_dipole_moment, load_fits_convergence,
                            permutation_correlation)
@@ -84,6 +84,23 @@ class MeasurementTests(unittest.TestCase):
         self.assertIsNone(observed["ci_lower"])
         with self.assertRaises(ValueError):
             permutation_correlation([1, 2, 3], [4, 4, 4])
+
+    def test_pairing_ignores_alternate_and_rejects_missing_primary(self):
+        measurements = []
+        for i, name in enumerate(CLUSTERS):
+            for team, score in [("cats", i/10), ("diego", (5-i)/10)]:
+                measurements.append(dict(cluster=name, team=team, role="primary",
+                                         window_arcsec=150, dx_arcsec=0, dy_arcsec=0,
+                                         asymmetry=score))
+        measurements.append(dict(measurements[0], role="alternate", asymmetry=1.0))
+        pairs, summary = paired_scores(measurements[::-1])
+        self.assertEqual(len(pairs), 6)
+        self.assertAlmostEqual(summary[0]["rho"], -1)
+        self.assertAlmostEqual(summary[0]["omit_one_max"], -1)
+        with self.assertRaisesRegex(ValueError, "Unpaired"):
+            paired_scores(measurements[1:])
+        with self.assertRaisesRegex(ValueError, "Repeated"):
+            paired_scores(measurements + measurements[:1])
 
     def test_gefe_units_and_speed_sensitivity(self):
         row = audit_row(1e-30)
