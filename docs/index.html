@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Explore how centering, filtering and lens reconstruction shape measurements in six Hubble Frontier Fields clusters.">
+  <title>Dark Sector Memory Test · Interactive companion</title>
+  <link rel="stylesheet" href="companion.css">
+  <script defer src="fields.js"></script>
+  <script defer src="relief.js"></script>
+  <script defer src="lens.js"></script>
+  <script defer src="companion.js"></script>
+</head>
+<body>
+<header>
+  <div class="bar wrap">
+    <a class="brand" href="#center" aria-label="Dark Sector Memory Test">
+      <svg width="42" height="42" viewBox="-24 -24 48 48" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true">
+        <circle r="15" stroke-opacity=".45"/><ellipse rx="22" ry="8" transform="rotate(-37)"/>
+        <path d="M-10 0a10 10 0 0 1 10-10M10 0A10 10 0 0 1 0 10"/><circle r="3" fill="currentColor"/>
+      </svg>
+      <span>Dark Sector Memory Test</span>
+    </a>
+    <span class="edition mono">Research companion &nbsp; / &nbsp; v2.0.0</span>
+    <div class="links">
+      <a href="https://github.com/LBCplus/Dark-Sector-Memory-Test/blob/v2.0.0/paper/DSMT-six-clusters-v2.0.0.pdf">Paper ↗</a>
+      <a href="https://github.com/LBCplus/Dark-Sector-Memory-Test">GitHub ↗</a>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <nav aria-label="Choose an animation">
+    <a href="#center"><b>01</b>Moving center</a>
+    <a href="#boundary"><b>02</b>Boundary effect</a>
+    <a href="#lensing"><b>03</b>Gravitational lensing</a>
+  </nav>
+  <div class="intro">
+    <div><h1 id="title">A shift of three arcseconds</h1><p id="intro">Move the window and its rotation center together. Watch how two teams rank the same six clusters.</p></div>
+    <label class="select-label"><span class="mono">Cluster</span><select id="cluster" aria-label="Hubble Frontier Fields cluster"></select></label>
+  </div>
+  <noscript>Enable JavaScript to run the animations. The paper and source data are linked on this page.</noscript>
+  <div id="error" role="alert" hidden>Could not load the map data. Open the complete docs directory or reload this page.</div>
+  <section id="viewer" aria-label="Interactive scientific figure">
+    <div class="frame">
+      <div class="scene">
+        <div id="labels"></div>
+        <canvas id="model" role="img" aria-label="Three dimensional comparison"></canvas>
+        <div class="scene-foot">
+          <div id="legend"></div>
+          <div class="orbit"><button id="left" aria-label="Rotate left" title="Rotate left">↶</button><span>Drag to orbit</span><button id="right" aria-label="Rotate right" title="Rotate right">↷</button></div>
+        </div>
+      </div>
+      <aside>
+        <div id="stat"></div>
+        <div id="chart"></div>
+        <p id="finding"></p>
+      </aside>
+    </div>
+    <div class="transport">
+      <button id="run"><span id="icon" aria-hidden="true">▶</span> <span id="run-label">Play</span></button>
+      <input id="time" type="range" min="0" max="1000" value="0" aria-label="Animation position">
+      <span id="timer"></span>
+      <button id="reset" aria-label="Restart and reset camera" title="Restart and reset camera">⟲</button>
+      <button id="expand" aria-label="Toggle full screen" title="Toggle full screen">⛶</button>
+    </div>
+    <div id="steps" role="group" aria-label="Jump to a step"></div>
+  </section>
+  <p class="sr" id="announcement" role="status"></p>
+  <div class="notes">
+    <div><h2 id="question"></h2><p id="explain"></p></div>
+    <details>
+      <summary>How to read this figure</summary>
+      <div id="method"></div>
+      <p>Each surface is a height plot of a quantity on the sky. Its vertical axis represents a map value. The animation changes the analysis or camera, with time in seconds of playback. It does not show a cluster evolving.</p>
+      <p>Surface tiles average 5 × 5 pixels (3″ square). Heights use an inverse hyperbolic sine scale to retain small features. Shading conveys slope. Numerical results use the full 0.6″ grids.</p>
+      <a href="https://github.com/LBCplus/Dark-Sector-Memory-Test/blob/v2.0.0/docs/methodology.md">Measurement protocol ↗</a>
+    </details>
+  </div>
+  <footer>
+    <p>© 2026 Luis Barrera Castañón · Independent Researcher<br>Exploratory methods preprint · No claim of a dark-sector detection.</p>
+    <p>Lens models by CATS and Diego · <a href="https://archive.stsci.edu/prepds/frontier/lensmodels/">Hubble Frontier Fields at MAST ↗</a><br><a href="https://github.com/LBCplus/Dark-Sector-Memory-Test/tree/v2.0.0/paper/tables">Reference tables ↗</a> &nbsp; <a href="https://github.com/LBCplus/Dark-Sector-Memory-Test#citation-and-data-credits">Citation and credits ↗</a></p>
+  </footer>
+</main>
+</body>
+</html>

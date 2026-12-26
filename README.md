@@ -6,6 +6,16 @@
 
 [Read the PDF](paper/DSMT-six-clusters-v2.0.0.pdf) · [Manuscript](paper/dsmt_paper.md) · [Reference tables](paper/tables/) · [Methods](docs/methodology.md) · [Analysis plan](docs/statistical_analysis_plan.md)
 
+## [Explore the interactive research companion](https://lbcplus.github.io/Dark-Sector-Memory-Test/)
+
+[![Three interactive views of rotational mismatch, boundary weighting and light deflection](docs/companion.webp)](https://lbcplus.github.io/Dark-Sector-Memory-Test/)
+
+- [Moving center](https://lbcplus.github.io/Dark-Sector-Memory-Test/#center) — Select Abell 370 and compare the centered window with the −3″ y shift. The lines follow each cluster’s rank between CATS and Diego.
+- [Boundary effect](https://lbcplus.github.io/Dark-Sector-Memory-Test/#boundary) — Follow the CATS map through Gaussian smoothing, subtraction and the boundary weights that determine the horizontal first moment.
+- [Gravitational lensing](https://lbcplus.github.io/Dark-Sector-Memory-Test/#lensing) — Trace an illustrative light path, then compare the two public reconstructions of each cluster and their absolute differences.
+
+Press **Play**, jump to a labeled step or drag to orbit. Heights encode quantities on the sky. Playback changes the view or analysis and carries no inference about physical depth or the time evolution of a cluster.
+
 ## What can a lensing map tell us about a cluster’s past?
 
 Before interpreting a residual as a merger wake, we checked how much the measurement depends on where the image ends and where the observer puts the center. The analysis uses **13 public convergence maps covering all six Hubble Frontier Fields clusters**. Two teams supply the primary maps. A second CATS reconstruction of Abell 2744 checks version dependence.
@@ -45,6 +55,14 @@ The [manifest](configs/pilot_study.yaml) specifies 13 uncompressed FITS files (9
 | [Boundary response](paper/figures/fig_boundary_response.png) and [six-cluster comparison](paper/figures/fig_six_clusters.png) | Figures 1 and 2 |
 
 Floating-point roundoff can differ across platforms. The [protocol](docs/methodology.md) specifies image coordinates, thresholds and units. The prior `matched.csv` and `shifted.csv` now share one table, `measurements.csv`. Select zero offsets for centered windows and filter on `role=primary` for the cross-team analysis.
+
+### Run the companion offline
+
+Open [docs/index.html](docs/index.html) from a local checkout of `main`, keeping the other files in `docs/` beside it. The companion was added after the v2.0.0 release. It runs locally with JavaScript enabled and needs no server or external libraries.
+
+To rebuild [the display data](docs/fields.js) after downloading the maps, run `python code/build_companion.py --data-dir data`. The [builder](code/build_companion.py) verifies the 12 primary FITS files, then checks all 60 displayed asymmetry scores, five cross-team correlations and 12 horizontal moments against the published tables. The alternate Abell 2744 map remains a separate paper diagnostic.
+
+The viewer averages 5 × 5 pixel tiles after computing each quantity. Surface heights use asinh(value / 0.05) divided by asinh(scale maximum / 0.05). Signed maps show negative values in amber. The center animation samples the residual mismatch at one-pixel increments and interpolates the display between samples. Only the five published settings supply scores. The simulated source uses a [singular isothermal sphere](https://arxiv.org/abs/astro-ph/9606001) in Einstein-radius units. The observed-data panels load the archived lens models independently of this illustration.
 
 ## Scope and history
 
